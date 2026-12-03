@@ -1,5 +1,9 @@
 # render-doc
 
+## Projektowa baza wiedzy — Codex Knowledge
+
+[ai-knowledge-base](https://github.com/KrzysztofOle/ai-knowledge-base) jest docelowym repozytorium kodu i dokumentacji projektowej Codex Knowledge; [CURRENT_WORK.md](https://github.com/KrzysztofOle/ai-knowledge-base/blob/main/CURRENT_WORK.md) opisuje stan migracji (SPLIT-04A PARTIAL, 2026-12-03). Dotychczasowe źródło operacyjne pozostaje w ai-project-templates do kwalifikowanego SPLIT-05A. Nie zmieniaj konfiguracji MCP, routingu, pakietu `codex_knowledge`, bindingów, identyfikatorów magazynów ani grantów na podstawie zmiany odnośnika. To odnośnik dla pracy agentów, nie nowa zależność wykonawcza render-doc ani zgoda na udostępnianie dokumentów.
+
 Samodzielny pakiet Python do lokalnego renderowania ograniczonego profilu
 podstawowej faktury KSeF FA(3) do kompletnego HTML. Renderowanie działa
 offline i nie wymaga KSeF_2 ani Comarch ERP Optima.
