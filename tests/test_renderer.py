@@ -765,3 +765,30 @@ def test_rendering_does_not_open_network_connections(
     monkeypatch.setattr(socket.socket, "connect", fail_connect)
     monkeypatch.setattr(socket, "create_connection", fail_connect)
     render_fa3_html(invoice_xml)
+
+
+@pytest.mark.parametrize("template", ("default", "classic", "ksef"))
+@pytest.mark.parametrize(
+    ("fields", "has_form", "has_account"),
+    (
+        ("", False, False),
+        ("<TerminPlatnosci/>", False, False),
+        ("<FormaPlatnosci>6</FormaPlatnosci>", True, False),
+        ("<RachunekBankowy><NrRB>1234567890</NrRB></RachunekBankowy>", False, True),
+        (
+            "<FormaPlatnosci>6</FormaPlatnosci>"
+            "<RachunekBankowy><NrRB>1234567890</NrRB></RachunekBankowy>",
+            True,
+            True,
+        ),
+    ),
+)
+def test_payment_without_due_date(invoice_xml, template, fields, has_form, has_account):
+    xml = _with_payment(invoice_xml, fields)
+    original = bytes(xml)
+    html = render_fa3_html(xml, template=template)
+    assert "Termin płatności" not in html
+    assert ("Przelew" in html) is has_form
+    assert ("1234567890" in html) is has_account
+    assert xml == original
+    assert html == render_fa3_html(xml, template=template)

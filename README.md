@@ -46,11 +46,10 @@ nieaktywnych oznaczeń `Adnotacje` poza zwolnieniem. Dla `P_19=1` i pozycji
 znacznik `P_19N`. Dotychczasowy podgląd źródeł z `P_19N=1` pozostaje dostępny.
 Renderer prezentuje też ogólne wpisy `DodatkowyOpis`
 złożone z `Klucz` i `Wartosc`; warianty przypisane do wierszy są odrzucane.
-W `Platnosc` obsługuje tylko jeden `TerminPlatnosci` zawierający wyłącznie
-jedno pole `Termin`; opcjonalne `FormaPlatnosci` jest akceptowane wyłącznie
-wraz z tym terminem, w kodach od `1` do `7`, i prezentowane nazwą. Po terminie
-i opcjonalnej formie może wystąpić jeden `RachunekBankowy` zawierający wyłącznie wymagane
-`NrRB`; numer jest prezentowany w sekcji płatności. Terminy wielokrotne,
+W `Platnosc` obsługuje opcjonalny pojedynczy `TerminPlatnosci` z opcjonalnym
+polem `Termin`. Opcjonalne `FormaPlatnosci` (kody od `1` do `7`) i pojedynczy
+`RachunekBankowy` z wymaganym `NrRB` są prezentowane niezależnie od terminu,
+w kolejności FA(3). Brak daty nie powoduje podstawienia innej daty. Terminy wielokrotne,
 `TerminOpis`, dodatkowe pola rachunku i pozostałe warianty płatności są odrzucane.
 Odrzuca inne waluty, stawki i warianty 0%, rodzaje faktury, dodatkowe pola i warianty, które
 mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur korygujących,

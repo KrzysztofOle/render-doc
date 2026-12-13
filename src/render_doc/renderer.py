@@ -212,26 +212,33 @@ def _payment_data(invoice: etree._Element) -> tuple[str, str, str]:
         etree.QName(child).localname for child in payment if isinstance(child.tag, str)
     ]
     if field_order not in (
+        [],
+        ["FormaPlatnosci"],
+        ["RachunekBankowy"],
+        ["FormaPlatnosci", "RachunekBankowy"],
         ["TerminPlatnosci"],
         ["TerminPlatnosci", "FormaPlatnosci"],
         ["TerminPlatnosci", "RachunekBankowy"],
         ["TerminPlatnosci", "FormaPlatnosci", "RachunekBankowy"],
     ):
         raise UnsupportedDocumentError(
-            "Obsługiwany jest wyłącznie pojedynczy TerminPlatnosci, "
-            "opcjonalnie z FormaPlatnosci i pojedynczym RachunekBankowy w kolejności FA(3)."
+            "Obsługiwany jest co najwyżej jeden TerminPlatnosci, "
+            "FormaPlatnosci i RachunekBankowy w kolejności FA(3)."
         )
 
-    term = _one(payment, "TerminPlatnosci")
-    _children(term, {"Termin"})
-    term_fields = [
-        etree.QName(child).localname for child in term if isinstance(child.tag, str)
-    ]
-    if term_fields != ["Termin"]:
-        raise UnsupportedDocumentError(
-            "Obsługiwany TerminPlatnosci zawiera wyłącznie jedno pole Termin."
-        )
-    due_date = _fa3_date(term, "Termin")
+    due_date = ""
+    if "TerminPlatnosci" in field_order:
+        term = _one(payment, "TerminPlatnosci")
+        _children(term, {"Termin"})
+        term_fields = [
+            etree.QName(child).localname for child in term if isinstance(child.tag, str)
+        ]
+        if term_fields not in ([], ["Termin"]):
+            raise UnsupportedDocumentError(
+                "Obsługiwany TerminPlatnosci zawiera najwyżej jedno pole Termin."
+            )
+        if term_fields:
+            due_date = _fa3_date(term, "Termin")
 
     payment_form = ""
     if "FormaPlatnosci" in field_order:
@@ -676,21 +683,20 @@ def render_fa3_html(
         if ksef_number is not None
         else ""
     )
+    payment_fields = [
+        f"<strong>{label}:</strong> {_e(data[key])}"
+        for label, key in (
+            ("Termin płatności", "payment_due_date"),
+            ("Forma płatności", "payment_form"),
+            ("Rachunek bankowy", "bank_account"),
+        )
+        if data[key]
+    ]
     payment_html = (
         "\n<section><h2>Płatność</h2><p>"
-        f"<strong>Termin płatności:</strong> {_e(data['payment_due_date'])}"
-        + (
-            f"<br><strong>Forma płatności:</strong> {_e(data['payment_form'])}"
-            if data["payment_form"]
-            else ""
-        )
-        + (
-            f"<br><strong>Rachunek bankowy:</strong> {_e(data['bank_account'])}"
-            if data["bank_account"]
-            else ""
-        )
+        + "<br>".join(payment_fields)
         + "</p></section>"
-        if data["payment_due_date"]
+        if payment_fields
         else ""
     )
     html = f"""<!doctype html>
