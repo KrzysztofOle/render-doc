@@ -8,7 +8,7 @@ Samodzielny pakiet Python do lokalnego renderowania ograniczonego profilu
 podstawowej faktury KSeF FA(3) do kompletnego HTML. Renderowanie działa
 offline i nie wymaga KSeF_2 ani Comarch ERP Optima.
 
-## Kandydat 0.3.0
+## Kandydat 0.4.0
 
 Rozszerza `render_fa3_html` o prezentację aktywnego zwolnienia z podstawą
 `P_19A`, `P_19B` albo `P_19C`. Tabela VAT szablonu `ksef` pokazuje brutto
