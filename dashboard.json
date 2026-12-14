@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "project": "render-doc",
+  "updated": "2026-12-14",
+  "source": "README.md",
+  "next": null,
+  "tasks": [
+    {
+      "id": "RENDER-FA3",
+      "title": "Weryfikacja HTML faktur FA(3)",
+      "status": "NOT_RUN",
+      "host": "LAP_KOL",
+      "environment": "Offline",
+      "step": "Sprawdzić podstawy zwolnienia i kwoty dla 0% oraz zw.",
+      "depends": [],
+      "issue": "",
+      "proposal": true
+    }
+  ],
+  "results": [
+    {
+      "date": "2026-12-14",
+      "agent": "Codex",
+      "task": "DASHBOARD-PROJECT-CONTRACT-01",
+      "status": "PASS",
+      "summary": "Sprawdzono strukturę wpisów i powiązanie z dokumentacją. Zakres obejmuje wyłącznie metadane panelu.",
+      "evidence": "dashboard.json"
+    }
+  ]
+}

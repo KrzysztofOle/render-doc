@@ -1,0 +1,3 @@
+## Project Dashboard
+
+Czytaj [dashboard.json](dashboard.json) wraz z kolejką projektu. Gdy zmienia się zadanie, w tym samym commicie co dowody zaktualizuj tasks, updated i next (jeden identyfikator niezakończonego zadania lub null). Do results dopisz datę, agenta, zadanie, status, podsumowanie i względną ścieżkę dowodu. Stosuj PASS, PARTIAL, HOLD lub NOT_RUN. Zachowaj dokładny wynik błędów i zakres testów w opisie. Propozycje nie oznaczają zlecenia. Zachowuj stałe ID, pomijaj sekrety i dane klientów. Obowiązuje [format v1](https://github.com/KrzysztofOle/Project-Dashboard/blob/main/CONTRACT.md).
