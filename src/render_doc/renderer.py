@@ -382,6 +382,8 @@ def _parse_invoice(
                 raise UnsupportedDocumentError(
                     "P_11Vat jest obsługiwane tylko dla stawek 23%, 8% i 5%."
                 )
+            if len(_one(row, "P_11Vat")):
+                raise UnsupportedDocumentError("P_11Vat musi być pojedynczą liczbą.")
             line_vat = _decimal(row, "P_11Vat")
         rows.append(
             {
@@ -521,6 +523,7 @@ def _render_classic_html(
     """Render parsed invoice data with the compact accounting layout."""
     has_line_vat = any(row.get("line_vat") for row in rows)
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
+    item_class = "items line-vat-items" if has_line_vat else "items"
     line_html = "\n".join(
         "<tr>"
         f'<td class="number">{_e(row["number"])}</td>'
@@ -594,12 +597,13 @@ def _render_classic_html(
 h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} p {{ margin: 3px 0; overflow-wrap: anywhere; }} section {{ margin: 8px 0; padding: 5px 0; }}
 .meta, .parties, .items, .vat, .details {{ width: 100%; border-collapse: collapse; table-layout: fixed; }} .meta th, .meta td, .parties td, .items th, .items td, .vat th, .vat td, .details th, .details td {{ border-bottom: 1px solid #c7c7c7; padding: 4px 5px; vertical-align: top; overflow-wrap: anywhere; }}
 .meta th, .details th {{ width: 43%; text-align: left; font-weight: normal; }} .parties {{ margin: 7px 0; }} .parties td {{ width: 50%; border-bottom: 1px solid #aaa; }} .nip, .address {{ color: #444; font-size: 12px; }} .items {{ font-size: 11px; }} .items th {{ text-align: left; border-top: 1px solid #777; background: #f4f4f4; }} .items th:nth-child(1) {{ width: 7%; }} .items th:nth-child(2) {{ width: 31%; }} .items th:nth-child(3) {{ width: 14%; }} .items th:nth-child(4) {{ width: 17%; }} .items th:nth-child(5) {{ width: 11%; }} .items th:nth-child(6) {{ width: 20%; }}
+.items.line-vat-items th:nth-child(2) {{ width: 23%; }} .items.line-vat-items th:nth-child(4) {{ width: 15%; }} .items.line-vat-items th:nth-child(6) {{ width: 15%; }} .items.line-vat-items th:nth-child(7) {{ width: 15%; }}
 .number {{ text-align: right; font-variant-numeric: tabular-nums; }} .vat th {{ border-top: 1px solid #777; text-align: left; background: #f4f4f4; }} .due {{ margin: 7px 0; padding: 7px 0; border-top: 2px solid #444; border-bottom: 2px solid #444; text-align: right; font-size: 17px; overflow-wrap: anywhere; }} .ksef {{ margin: 5px 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }}
 @page {{ size: A4; margin: 12mm; }} @media print {{ body {{ max-width: none; margin: 0; padding: 0; font-size: 10pt; }} section {{ break-inside: avoid; }} }}
 </style></head><body><h1>Faktura {_e(data["number"])}</h1>
 <table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{delivery}</table>{ksef}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
-<section><h2>Pozycje faktury</h2><table class="items"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table></section>
+<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table></section>
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">Netto</th><th class="number">VAT</th></tr></thead><tbody>{summary_html}</tbody></table></section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(data["currency"])}</strong></p>{extra}</body></html>
 """

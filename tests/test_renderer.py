@@ -824,6 +824,9 @@ def test_explicit_line_vat_preserves_source_totals(invoice_xml: bytes, template:
 def test_line_vat_absent_is_not_invented(invoice_xml: bytes, template: str) -> None:
     assert "Kwota VAT</th>" not in render_fa3_html(invoice_xml, template=template)
     raw = invoice_xml.replace(
+        b"<P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_15>123.00</P_15>",
+        b"<P_13_1>100.03</P_13_1><P_14_1>23.01</P_14_1><P_15>123.04</P_15>",
+    ).replace(
         b"</FaWiersz>",
         b"</FaWiersz><FaWiersz><NrWierszaFa>2</NrWierszaFa><P_7>Druga</P_7>"
         b"<P_8B>1</P_8B><P_9A>0.03</P_9A><P_11>0.03</P_11>"
@@ -841,9 +844,25 @@ def test_line_vat_absent_is_not_invented(invoice_xml: bytes, template: str) -> N
 @pytest.mark.parametrize("field", [
     b"<P_11Vat/>",
     b"<P_11Vat>NaN</P_11Vat>",
+    b"<P_11Vat>0.01<unknown/></P_11Vat>",
     b"<P_11Vat>0.01</P_11Vat><P_11Vat>0.02</P_11Vat>",
 ])
 def test_invalid_line_vat_rejected(invoice_xml: bytes, field: bytes) -> None:
     raw = invoice_xml.replace(b"<P_12>23</P_12>", field + b"<P_12>23</P_12>")
     with pytest.raises(UnsupportedDocumentError, match="P_11Vat"):
         render_fa3_html(raw)
+
+@pytest.mark.parametrize("rate", ["0 KR", "0 WDT", "0 EX", "zw"])
+def test_line_vat_outside_positive_rate_profile_is_rejected(invoice_xml: bytes, rate: str) -> None:
+    raw = invoice_xml.replace(
+        b"<P_12>23</P_12>", f"<P_11Vat>0.00</P_11Vat><P_12>{rate}</P_12>".encode()
+    )
+    with pytest.raises(UnsupportedDocumentError, match="P_11Vat"):
+        render_fa3_html(raw)
+
+
+def test_explicit_zero_line_vat_is_displayed(invoice_xml: bytes) -> None:
+    raw = invoice_xml.replace(
+        b"<P_12>23</P_12>", b"<P_11Vat>0.00</P_11Vat><P_12>23</P_12>"
+    )
+    assert '<td class="number line-vat">0,00</td>' in render_fa3_html(raw, template="ksef")

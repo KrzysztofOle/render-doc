@@ -126,6 +126,10 @@ td { font-size: 10px; }
 .items .col-price { width: 16%; }
 .items .col-vat { width: 9%; }
 .items .col-net { width: 18%; }
+.items.line-vat-items .col-name { width: 24%; }
+.items.line-vat-items .col-price { width: 14%; }
+.items.line-vat-items .col-net { width: 14%; }
+.items .col-line-vat { width: 14%; }
 .vat-summary { margin-top: 13px; }
 .vat-summary .col-rate { width: 25%; }
 .vat-summary .col-net, .vat-summary .col-vat, .vat-summary .col-gross { width: 25%; }
@@ -221,7 +225,8 @@ def render_ksef_template(
         + "</div></section>"
     )
     has_line_vat = any(row.get("line_vat") for row in rows)
-    vat_header = '<th class="col-vat number">Kwota VAT</th>' if has_line_vat else ""
+    vat_header = '<th class="col-line-vat number">Kwota VAT</th>' if has_line_vat else ""
+    item_class = "items line-vat-items" if has_line_vat else "items"
     line_rows = "".join(
         "<tr>"
         f'<td class="line-index">{_e(row["number"])}</td>'
@@ -242,7 +247,7 @@ def render_ksef_template(
     )
     items = (
         '<section class="section"><h2 class="section-title">Pozycje faktury</h2>'
-        '<div class="table-wrap"><table class="items">'
+        f'<div class="table-wrap"><table class="{item_class}">'
         '<thead><tr><th class="col-nr">Lp.</th><th class="col-name">Nazwa towaru lub usługi</th>'
         '<th class="col-quantity number">Ilość</th><th class="col-unit">J.m.</th>'
         '<th class="col-price number">Cena netto</th><th class="col-vat">VAT</th>'

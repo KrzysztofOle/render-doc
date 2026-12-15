@@ -761,3 +761,15 @@ def test_offline_cli_preserves_unsupported_status_and_exit_code(tmp_path: Path) 
 
 if __name__ == "__main__":
     raise SystemExit(_offline_main())
+
+def test_source_check_detects_mutated_explicit_line_vat() -> None:
+    raw = (EXAMPLES / f"{EXAMPLE_NAMES[0]}.xml").read_bytes()
+    assert raw.count(b"<P_12>23</P_12>") == 1
+    raw = raw.replace(b"<P_12>23</P_12>", b"<P_11Vat>23.00</P_11Vat><P_12>23</P_12>")
+    html = render_fa3_html(raw, template="ksef")
+    assert_supported_source_matches_ksef_html(raw, html)
+    _assert_mutation_rejected(
+        raw, html,
+        '<td class="number line-vat">23,00</td>',
+        '<td class="number line-vat">22,99</td>',
+    )
