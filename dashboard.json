@@ -1,9 +1,9 @@
 {
   "version": 1,
   "project": "render-doc",
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "source": "README.md",
-  "next": null,
+  "next": "RENDER-FA3-LINE-VAT",
   "tasks": [
     {
       "id": "RENDER-FA3",
@@ -15,6 +15,17 @@
       "depends": [],
       "issue": "",
       "proposal": true
+    },
+    {
+      "id": "RENDER-FA3-LINE-VAT",
+      "title": "P_11Vat — kandydat prezentacji i kwalifikacja offline",
+      "status": "PARTIAL",
+      "host": "LAP_KOL",
+      "environment": "Offline",
+      "step": "Uruchomić testy renderera, QA źródłowe i regresję QR przed wydaniem/adopcją.",
+      "depends": [],
+      "issue": "",
+      "proposal": false
     }
   ],
   "results": [
@@ -25,6 +36,14 @@
       "status": "PASS",
       "summary": "Sprawdzono strukturę wpisów i powiązanie z dokumentacją. Zakres obejmuje wyłącznie metadane panelu.",
       "evidence": "dashboard.json"
+    },
+    {
+      "date": "2026-12-15",
+      "agent": "ChatGPT",
+      "task": "RENDER-FA3-LINE-VAT",
+      "status": "PARTIAL",
+      "summary": "Kandydat źródłowego P_11Vat we wszystkich szablonach, testy przygotowane; wykonanie pytest NOT_RUN. Bez Release i zmiany publicznej sygnatury.",
+      "evidence": "tests/test_renderer.py"
     }
   ]
 }

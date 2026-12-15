@@ -30,7 +30,12 @@ jednostki podrzędnej JST ani członka grupy VAT); `1` i inne wartości są
 odrzucane, podobnie jak każdy element `Podmiot3`,
 opcjonalne pojedyncze linie adresu, opis pozycji `P_7`, ilość `P_8B`, jednostkę
 `P_8A`, cenę jednostkową netto `P_9A`, wartość netto pozycji `P_11`, źródłowy
-numer `NrWierszaFa` i stawkę `P_12`. Podsumowanie pokazuje netto i VAT z pól
+numer `NrWierszaFa` i stawkę `P_12`. Kandydat po 0.4.0 pokazuje także opcjonalne
+`P_11Vat` jako osobną kwotę VAT pozycji dla stawek 23/8/5 we wszystkich
+trzech szablonach; brak pola pozostaje pustą informacją (—), bez wyliczania.
+Kwoty grup i P_15 pochodzą ze źródła. Nie jest to walidacja arytmetyczna ani
+kwalifikacja DKF. Testy kandydata należy uruchomić przed wydaniem/adopcją.
+Podsumowanie pokazuje netto i VAT z pól
 `P_13_1`/`P_14_1` (23%), `P_13_2`/`P_14_2` (8%) i `P_13_3`/`P_14_3` (5%).
 Dla wariantów 0% pokazuje netto z `P_13_6_1`, `P_13_6_2` i `P_13_6_3`; dla
 `zw` pokazuje sprzedaż zwolnioną z `P_13_7`. FA(3) nie definiuje dla tych

@@ -246,9 +246,11 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     actual_rows = [row for row in items[0].descendants("tr") if row.descendants("td")]
     source_rows = invoice.findall("fa:FaWiersz", NS)
     assert len(actual_rows) == len(source_rows)
+    has_line_vat = any(row.find("fa:P_11Vat", NS) is not None for row in source_rows)
+    assert ("Kwota VAT" in [node.text for node in items[0].descendants("th")]) == has_line_vat
     for source_row, actual_row in zip(source_rows, actual_rows, strict=True):
         cells = actual_row.descendants("td")
-        assert len(cells) == 7
+        assert len(cells) == 7 + int(has_line_vat)
         rate = _source_text(source_row, "fa:P_12")
         expected_rate = VAT_RATES[rate][0]
         expected = (
@@ -260,6 +262,9 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
             expected_rate,
             _pl_number(_source_text(source_row, "fa:P_11")),
         )
+        if has_line_vat:
+            line_vat = _source_text(source_row, "fa:P_11Vat", required=False)
+            expected += (_pl_number(line_vat) if line_vat else "—",)
         assert tuple(cell.text for cell in cells) == expected
 
     summaries: list[tuple[str, str, str, str]] = []

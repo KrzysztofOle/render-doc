@@ -369,13 +369,20 @@ def _parse_invoice(
     rows: list[dict[str, str]] = []
     observed_rates: set[str] = set()
     for row in invoice.findall(_qualified(invoice, "FaWiersz")):
-        _children(row, {"NrWierszaFa", "P_7", "P_8A", "P_8B", "P_9A", "P_11", "P_12"})
+        _children(row, {"NrWierszaFa", "P_7", "P_8A", "P_8B", "P_9A", "P_11", "P_11Vat", "P_12"})
         source_rate = _text(row, "P_12")
         if source_rate not in _VAT_RATES:
             raise UnsupportedDocumentError(
                 f"Nieobsługiwana stawka VAT w polu P_12: {source_rate}."
             )
         observed_rates.add(source_rate)
+        line_vat = ""
+        if row.findall(_qualified(row, "P_11Vat")):
+            if source_rate not in {"23", "8", "5"}:
+                raise UnsupportedDocumentError(
+                    "P_11Vat jest obsługiwane tylko dla stawek 23%, 8% i 5%."
+                )
+            line_vat = _decimal(row, "P_11Vat")
         rows.append(
             {
                 "number": _text(row, "NrWierszaFa"),
@@ -384,6 +391,7 @@ def _parse_invoice(
                 "quantity": _decimal(row, "P_8B"),
                 "unit_net": _decimal(row, "P_9A"),
                 "net": _decimal(row, "P_11"),
+                "line_vat": line_vat,
                 "tax_rate": _VAT_RATES[source_rate][0],
             }
         )
@@ -511,6 +519,8 @@ def _render_classic_html(
     ksef_number: str | None,
 ) -> str:
     """Render parsed invoice data with the compact accounting layout."""
+    has_line_vat = any(row.get("line_vat") for row in rows)
+    vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     line_html = "\n".join(
         "<tr>"
         f'<td class="number">{_e(row["number"])}</td>'
@@ -519,7 +529,14 @@ def _render_classic_html(
         f'<td class="number">{_e(_format_pl_number(row["unit_net"]))} {_e(data["currency"])}</td>'
         f'<td class="number">{_e(row["tax_rate"])}</td>'
         f'<td class="number">{_e(_format_pl_number(row["net"]))} {_e(data["currency"])}</td>'
-        "</tr>"
+        + (
+            '<td class="number line-vat">'
+            + (_e(_format_pl_number(row["line_vat"])) + " " + _e(data["currency"])
+               if row.get("line_vat") else "—")
+            + "</td>"
+            if has_line_vat else ""
+        )
+        + "</tr>"
         for row in rows
     )
     summary_html = "\n".join(
@@ -582,7 +599,7 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 </style></head><body><h1>Faktura {_e(data["number"])}</h1>
 <table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{delivery}</table>{ksef}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
-<section><h2>Pozycje faktury</h2><table class="items"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th></tr></thead><tbody>{line_html}</tbody></table></section>
+<section><h2>Pozycje faktury</h2><table class="items"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table></section>
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">Netto</th><th class="number">VAT</th></tr></thead><tbody>{summary_html}</tbody></table></section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(data["currency"])}</strong></p>{extra}</body></html>
 """
@@ -639,6 +656,8 @@ def render_fa3_html(
             ),
             template,
         )
+    has_line_vat = any(row.get("line_vat") for row in rows)
+    vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     line_html = "\n".join(
         "<tr>"
         f"<td>{_e(row['number'])}</td>"
@@ -647,7 +666,14 @@ def render_fa3_html(
         f"<td>{_e(row['unit_net'])} {_e(data['currency'])}</td>"
         f"<td>{_e(row['tax_rate'])}</td>"
         f"<td>{_e(row['net'])} {_e(data['currency'])}</td>"
-        "</tr>"
+        + (
+            '<td class="line-vat">'
+            + (_e(row["line_vat"]) + " " + _e(data["currency"])
+               if row.get("line_vat") else "—")
+            + "</td>"
+            if has_line_vat else ""
+        )
+        + "</tr>"
         for row in rows
     )
     summary_html = "\n".join(
@@ -725,7 +751,7 @@ th {{ background: #eef2f5; }}
 <section><h2>Sprzedawca</h2><p>{_e(data["seller"])}<br>{seller_address}</p></section>
 <section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p></section>
 </div>
-<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th></tr></thead><tbody>{line_html}</tbody></table></section>
+<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table></section>
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
 <section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(data["currency"])}</strong></div></section>
 </body>

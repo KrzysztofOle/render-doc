@@ -792,3 +792,58 @@ def test_payment_without_due_date(invoice_xml, template, fields, has_form, has_a
     assert ("1234567890" in html) is has_account
     assert xml == original
     assert html == render_fa3_html(xml, template=template)
+
+@pytest.mark.parametrize("template", ["default", "classic", "ksef"])
+def test_explicit_line_vat_preserves_source_totals(invoice_xml: bytes, template: str) -> None:
+    from lxml import html as lxml_html
+
+    raw = invoice_xml.replace(
+        b"<P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_15>123.00</P_15>",
+        b"<P_13_1>0.06</P_13_1><P_14_1>0.02</P_14_1><P_15>0.08</P_15>",
+    ).replace(
+        b"<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>",
+        b"<P_9A>0.03</P_9A><P_11>0.03</P_11><P_11Vat>0.01</P_11Vat><P_12>23</P_12>",
+    ).replace(
+        b"</FaWiersz>",
+        b"</FaWiersz><FaWiersz><NrWierszaFa>2</NrWierszaFa><P_7>Druga</P_7>"
+        b"<P_8A>szt.</P_8A><P_8B>1</P_8B><P_9A>0.03</P_9A><P_11>0.03</P_11>"
+        b"<P_11Vat>0.01</P_11Vat><P_12>23</P_12></FaWiersz>",
+    )
+    rendered = render_fa3_html(raw, template=template)
+    root = lxml_html.fromstring(rendered)
+    cells = root.xpath('//td[contains(concat(" ", normalize-space(@class), " "), " line-vat ")]')
+    expected = "0.01 PLN" if template == "default" else ("0,01 PLN" if template == "classic" else "0,01")
+    assert [cell.text_content() for cell in cells] == [expected, expected]
+    assert root.xpath('//th[text()="Kwota VAT"]')
+    text = root.text_content()
+    assert ("0.02 PLN" if template == "default" else "0,02") in text
+    assert ("0.08 PLN" if template == "default" else "0,08") in text
+
+
+@pytest.mark.parametrize("template", ["default", "classic", "ksef"])
+def test_line_vat_absent_is_not_invented(invoice_xml: bytes, template: str) -> None:
+    assert "Kwota VAT</th>" not in render_fa3_html(invoice_xml, template=template)
+    raw = invoice_xml.replace(
+        b"</FaWiersz>",
+        b"</FaWiersz><FaWiersz><NrWierszaFa>2</NrWierszaFa><P_7>Druga</P_7>"
+        b"<P_8B>1</P_8B><P_9A>0.03</P_9A><P_11>0.03</P_11>"
+        b"<P_11Vat>0.01</P_11Vat><P_12>23</P_12></FaWiersz>",
+    )
+    from lxml import html as lxml_html
+
+    cells = lxml_html.fromstring(render_fa3_html(raw, template=template)).xpath(
+        '//td[contains(concat(" ", normalize-space(@class), " "), " line-vat ")]'
+    )
+    assert cells[0].text_content() == "—"
+    assert len(cells) == 2
+
+
+@pytest.mark.parametrize("field", [
+    b"<P_11Vat/>",
+    b"<P_11Vat>NaN</P_11Vat>",
+    b"<P_11Vat>0.01</P_11Vat><P_11Vat>0.02</P_11Vat>",
+])
+def test_invalid_line_vat_rejected(invoice_xml: bytes, field: bytes) -> None:
+    raw = invoice_xml.replace(b"<P_12>23</P_12>", field + b"<P_12>23</P_12>")
+    with pytest.raises(UnsupportedDocumentError, match="P_11Vat"):
+        render_fa3_html(raw)

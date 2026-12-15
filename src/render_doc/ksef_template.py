@@ -220,6 +220,8 @@ def render_ksef_template(
         )
         + "</div></section>"
     )
+    has_line_vat = any(row.get("line_vat") for row in rows)
+    vat_header = '<th class="col-vat number">Kwota VAT</th>' if has_line_vat else ""
     line_rows = "".join(
         "<tr>"
         f'<td class="line-index">{_e(row["number"])}</td>'
@@ -229,7 +231,13 @@ def render_ksef_template(
         f'<td class="number">{_e(_pl_decimal(row["unit_net"]))}</td>'
         f"<td>{_e(row['tax_rate'])}</td>"
         f'<td class="number">{_e(_pl_decimal(row["net"]))}</td>'
-        "</tr>"
+        + (
+            '<td class="number line-vat">'
+            + (_e(_pl_decimal(row["line_vat"])) if row.get("line_vat") else "—")
+            + "</td>"
+            if has_line_vat else ""
+        )
+        + "</tr>"
         for row in rows
     )
     items = (
@@ -238,7 +246,7 @@ def render_ksef_template(
         '<thead><tr><th class="col-nr">Lp.</th><th class="col-name">Nazwa towaru lub usługi</th>'
         '<th class="col-quantity number">Ilość</th><th class="col-unit">J.m.</th>'
         '<th class="col-price number">Cena netto</th><th class="col-vat">VAT</th>'
-        '<th class="col-net number">Wartość netto</th></tr></thead>'
+        f'<th class="col-net number">Wartość netto</th>{vat_header}</tr></thead>'
         f"<tbody>{line_rows}</tbody></table></div></section>"
     )
     vat_rows = "".join(
