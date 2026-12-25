@@ -1,9 +1,9 @@
 {
   "version": 1,
   "project": "render-doc",
-  "updated": "2026-12-15",
+  "updated": "2026-12-25",
   "source": "README.md",
-  "next": "RENDER-FA3-LINE-VAT",
+  "next": "RENDER-FA3",
   "tasks": [
     {
       "id": "RENDER-FA3",
@@ -19,10 +19,21 @@
     {
       "id": "RENDER-FA3-LINE-VAT",
       "title": "P_11Vat — kandydat prezentacji i kwalifikacja offline",
-      "status": "PARTIAL",
+      "status": "PASS",
       "host": "LAP_KOL",
       "environment": "Offline",
-      "step": "Uruchomić testy renderera, QA źródłowe i regresję QR przed wydaniem/adopcją.",
+      "step": "Pytest i kontrola źródła wykonane 2026-12-25; weszło do kandydata 0.5.0.",
+      "depends": [],
+      "issue": "",
+      "proposal": false
+    },
+    {
+      "id": "RENDER-FA3-OPTIONAL-FIELDS",
+      "title": "P_10, identyfikatory, kontakty, WZ, warunki i stopka",
+      "status": "PASS",
+      "host": "LAP_KOL",
+      "environment": "Offline",
+      "step": "Kandydat 0.5.0; bez tagu i publikacji.",
       "depends": [],
       "issue": "",
       "proposal": false
@@ -44,6 +55,14 @@
       "status": "PARTIAL",
       "summary": "Kandydat źródłowego P_11Vat we wszystkich szablonach, testy przygotowane; wykonanie pytest NOT_RUN. Bez Release i zmiany publicznej sygnatury.",
       "evidence": "tests/test_renderer.py"
+    },
+    {
+      "date": "2026-12-25",
+      "agent": "Claude Code",
+      "task": "RENDER-FA3-OPTIONAL-FIELDS",
+      "status": "PASS",
+      "summary": "246 PASS, 1 SKIP offline; XSD dokumentu łącznego PASS; zrzuty trzech szablonów. Ruff: jedno wcześniejsze ISC004. Bez publikacji pakietu.",
+      "evidence": "docs/release-0.5.0_PL.md"
     }
   ]
 }

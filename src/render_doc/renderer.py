@@ -4,10 +4,12 @@ Features (EN):
 - Parses XML without loading DTDs, entities, or network resources.
 - Renders a restricted PLN basic invoice profile.
 - Renders multiple rows, including exempt sales and supported payment details.
+- Presents line discounts and identifiers, contacts, WZ, terms and footers.
 
 Funkcje (PL):
 - Parsuje XML bez wczytywania DTD, encji ani zasobów sieciowych.
 - Renderuje ograniczony profil faktury PLN, w tym sprzedaż zwolnioną i obsługiwane dane płatności.
+- Prezentuje rabaty i identyfikatory pozycji, kontakty, WZ, warunki transakcji i stopki.
 
 File: src/render_doc/renderer.py
 """
@@ -24,6 +26,16 @@ from io import BytesIO
 
 from lxml import etree
 
+from render_doc.fragments import (
+    DISCOUNT_HEADER,
+    DISCOUNT_NOTE,
+    FOOTER_TITLE,
+    TERMS_TITLE,
+    footers_html,
+    identifiers_html,
+    party_extra_html,
+    terms_rows_html,
+)
 from render_doc.ksef_template import render_ksef_template
 from render_doc.ksef_verification import KsefVerification, _verification_panel
 
@@ -92,6 +104,32 @@ def _decimal(parent: etree._Element, name: str) -> str:
             f"Pole {name} nie ma formatu liczby dziesiętnej FA(3)."
         )
     return value
+
+
+def _leaf(parent: etree._Element, name: str) -> str:
+    """Read one required simple value without nested elements."""
+    value = _text(parent, name)
+    if len(_one(parent, name)):
+        raise UnsupportedDocumentError(f"Pole {name} musi być pojedynczą wartością.")
+    return value
+
+
+def _present(parent: etree._Element, name: str) -> bool:
+    return bool(parent.findall(_qualified(parent, name)))
+
+
+def _optional(parent: etree._Element, name: str) -> str:
+    return _leaf(parent, name) if _present(parent, name) else ""
+
+
+def _groups(
+    parent: etree._Element, name: str, *, limit: int
+) -> list[etree._Element]:
+    """Return a repeated FA(3) group within its schema limit."""
+    found = parent.findall(_qualified(parent, name))
+    if len(found) > limit:
+        raise UnsupportedDocumentError(f"Zbyt wiele elementów {name}.")
+    return found
 
 
 def _fa3_date(parent: etree._Element, name: str) -> str:
@@ -167,15 +205,70 @@ def _validate_annotations(invoice: etree._Element) -> dict[str, str] | None:
 
 
 def _additional_descriptions(
-    invoice: etree._Element,
+    invoice: etree._Element, row_numbers: set[str]
 ) -> list[dict[str, str]]:
     descriptions: list[dict[str, str]] = []
     for description in invoice.findall(_qualified(invoice, "DodatkowyOpis")):
-        _children(description, {"Klucz", "Wartosc"})
-        descriptions.append(
-            {"key": _text(description, "Klucz"), "value": _text(description, "Wartosc")}
-        )
+        _children(description, {"NrWiersza", "Klucz", "Wartosc"})
+        key = _text(description, "Klucz")
+        row_number = _optional(description, "NrWiersza")
+        if row_number:
+            if row_number not in row_numbers:
+                raise UnsupportedDocumentError(
+                    "DodatkowyOpis/NrWiersza nie wskazuje pozycji faktury."
+                )
+            key = f"{key} (pozycja {row_number})"
+        descriptions.append({"key": key, "value": _text(description, "Wartosc")})
     return descriptions
+
+
+def _transaction_terms(invoice: etree._Element) -> list[tuple[str, list[str]]]:
+    """Collect P_1M, WZ numbers, contracts and orders in FA(3) order."""
+    terms: list[tuple[str, list[str]]] = []
+    if issue_place := _optional(invoice, "P_1M"):
+        terms.append(("Miejsce wystawienia", [issue_place]))
+    warehouse = []
+    for node in _groups(invoice, "WZ", limit=1000):
+        value = (node.text or "").strip()
+        if not value or len(node):
+            raise UnsupportedDocumentError("Pole WZ jest puste lub złożone.")
+        warehouse.append(value)
+    if warehouse:
+        terms.append(("Dokumenty WZ", warehouse))
+    conditions = _groups(invoice, "WarunkiTransakcji", limit=1)
+    if not conditions:
+        return terms
+    _children(conditions[0], {"Umowy", "Zamowienia"})
+    for group, label, number_field, date_field in (
+        ("Umowy", "Umowy", "NrUmowy", "DataUmowy"),
+        ("Zamowienia", "Zamówienia", "NrZamowienia", "DataZamowienia"),
+    ):
+        values = []
+        for node in _groups(conditions[0], group, limit=100):
+            _children(node, {number_field, date_field})
+            number = _optional(node, number_field)
+            day = (
+                _fa3_date(node, date_field) if _present(node, date_field) else ""
+            )
+            if not number and not day:
+                raise UnsupportedDocumentError(f"Element {group} jest pusty.")
+            values.append(
+                f"{number} z dnia {day}" if number and day else number or f"z dnia {day}"
+            )
+        if values:
+            terms.append((label, values))
+    return terms
+
+
+def _footers(root: etree._Element) -> list[str]:
+    """Read Stopka/Informacje; registry entries remain unsupported."""
+    footers = []
+    for footer in _groups(root, "Stopka", limit=1):
+        _children(footer, {"Informacje"})
+        for information in _groups(footer, "Informacje", limit=3):
+            _children(information, {"StopkaFaktury"})
+            footers.append(_leaf(information, "StopkaFaktury"))
+    return footers
 
 
 _VAT_RATES = {
@@ -258,11 +351,35 @@ def _payment_data(invoice: etree._Element) -> tuple[str, str, str]:
     return due_date, payment_form, bank_account
 
 
+def _address_lines(address: etree._Element) -> list[str]:
+    _children(address, {"KodKraju", "AdresL1", "AdresL2"})
+    return [
+        value
+        for field in ("KodKraju", "AdresL1", "AdresL2")
+        if (value := _text(address, field, required=False))
+    ]
+
+
+def _contacts(party: etree._Element) -> list[list[tuple[str, str]]]:
+    contacts = []
+    for contact in _groups(party, "DaneKontaktowe", limit=3):
+        _children(contact, {"Email", "Telefon"})
+        fields = [
+            (label, value)
+            for label, field in (("E-mail", "Email"), ("Telefon", "Telefon"))
+            if (value := _optional(contact, field))
+        ]
+        if not fields:
+            raise UnsupportedDocumentError("Element DaneKontaktowe jest pusty.")
+        contacts.append(fields)
+    return contacts
+
+
 def _party(
     root: etree._Element, name: str, *, buyer: bool = False
-) -> tuple[str, list[str]]:
+) -> tuple[str, list[str], dict[str, list]]:
     party = _one(root, name)
-    allowed_fields = {"DaneIdentyfikacyjne", "Adres"}
+    allowed_fields = {"DaneIdentyfikacyjne", "Adres", "AdresKoresp", "DaneKontaktowe"}
     if buyer:
         allowed_fields.update({"JST", "GV"})
     _children(party, allowed_fields)
@@ -278,18 +395,13 @@ def _party(
     addresses = party.findall(_qualified(party, "Adres"))
     if len(addresses) > 1:
         raise UnsupportedDocumentError("Wiele adresów podmiotu nie jest obsługiwanych.")
-    address_lines: list[str] = []
-    if addresses:
-        address = addresses[0]
-        _children(address, {"KodKraju", "AdresL1", "AdresL2"})
-        country = _text(address, "KodKraju", required=False)
-        if country:
-            address_lines.append(country)
-        for field in ("AdresL1", "AdresL2"):
-            value = _text(address, field, required=False)
-            if value:
-                address_lines.append(value)
-    return display_name, address_lines
+    address_lines = _address_lines(addresses[0]) if addresses else []
+    correspondence = _groups(party, "AdresKoresp", limit=1)
+    extra = {
+        "correspondence": _address_lines(correspondence[0]) if correspondence else [],
+        "contacts": _contacts(party),
+    }
+    return display_name, address_lines, extra
 
 
 def _parse_invoice(
@@ -324,7 +436,7 @@ def _parse_invoice(
         raise UnsupportedDocumentError(
             "Oczekiwano dokumentu FA(3) z elementem Faktura."
         )
-    _children(root, {"Naglowek", "Podmiot1", "Podmiot2", "Fa"})
+    _children(root, {"Naglowek", "Podmiot1", "Podmiot2", "Fa", "Stopka"})
     header = _one(root, "Naglowek")
     _children(
         header,
@@ -341,8 +453,8 @@ def _parse_invoice(
         raise UnsupportedDocumentError("Nieobsługiwany wariant formularza.")
     _text(header, "DataWytworzeniaFa")
 
-    seller, seller_address = _party(root, "Podmiot1")
-    buyer, buyer_address = _party(root, "Podmiot2", buyer=True)
+    seller, seller_address, seller_extra = _party(root, "Podmiot1")
+    buyer, buyer_address, buyer_extra = _party(root, "Podmiot2", buyer=True)
     invoice = _one(root, "Fa")
     allowed_invoice_fields = {
         "KodWaluty",
@@ -356,6 +468,9 @@ def _parse_invoice(
         "Adnotacje",
         "DodatkowyOpis",
         "Platnosc",
+        "P_1M",
+        "WZ",
+        "WarunkiTransakcji",
     }
     _children(invoice, allowed_invoice_fields)
     if _text(invoice, "RodzajFaktury") != "VAT":
@@ -369,7 +484,23 @@ def _parse_invoice(
     rows: list[dict[str, str]] = []
     observed_rates: set[str] = set()
     for row in invoice.findall(_qualified(invoice, "FaWiersz")):
-        _children(row, {"NrWierszaFa", "P_7", "P_8A", "P_8B", "P_9A", "P_11", "P_11Vat", "P_12"})
+        _children(
+            row,
+            {
+                "NrWierszaFa",
+                "P_7",
+                "Indeks",
+                "GTIN",
+                "PKWiU",
+                "P_8A",
+                "P_8B",
+                "P_9A",
+                "P_10",
+                "P_11",
+                "P_11Vat",
+                "P_12",
+            },
+        )
         source_rate = _text(row, "P_12")
         if source_rate not in _VAT_RATES:
             raise UnsupportedDocumentError(
@@ -395,6 +526,14 @@ def _parse_invoice(
                 "net": _decimal(row, "P_11"),
                 "line_vat": line_vat,
                 "tax_rate": _VAT_RATES[source_rate][0],
+                "identifiers": [
+                    (field, value)
+                    for field in ("Indeks", "GTIN", "PKWiU")
+                    if (value := _optional(row, field))
+                ],
+                "discount": (
+                    _decimal(row, "P_10") if _present(row, "P_10") else ""
+                ),
             }
         )
     if not rows:
@@ -407,7 +546,9 @@ def _parse_invoice(
         _fa3_date(invoice, "P_6") if invoice.findall(_qualified(invoice, "P_6")) else ""
     )
     exemption = _validate_annotations(invoice)
-    additional_descriptions = _additional_descriptions(invoice)
+    additional_descriptions = _additional_descriptions(
+        invoice, {row["number"] for row in rows}
+    )
     if exemption is not None:
         if "zw" not in observed_rates:
             raise UnsupportedDocumentError("P_19 wymaga pozycji ze stawką zw.")
@@ -450,6 +591,10 @@ def _parse_invoice(
         "payment_due_date": payment_due_date,
         "payment_form": payment_form,
         "bank_account": bank_account,
+        "seller_extra": seller_extra,
+        "buyer_extra": buyer_extra,
+        "terms": _transaction_terms(invoice),
+        "footers": _footers(root),
     }
     return data, rows, summary, additional_descriptions
 
@@ -500,7 +645,9 @@ def _format_pl_number(value: str) -> str:
     return formatted.replace(",", "\u00a0").replace(".", ",")
 
 
-def _party_html(label: str, value: str, address: list[str]) -> str:
+def _party_html(
+    label: str, value: str, address: list[str], extra: dict[str, list]
+) -> str:
     """Render a party identity with name and NIP on separate lines."""
     name, separator, nip = value.rpartition(" (NIP: ")
     if not separator or not nip.endswith(")"):
@@ -509,7 +656,8 @@ def _party_html(label: str, value: str, address: list[str]) -> str:
     address_html = "<br>".join(_e(line) for line in address)
     return (
         f'<td><h2>{label}</h2><p class="party-name">{_e(name)}</p>'
-        f'{nip_html}<p class="address">{address_html}</p></td>'
+        f'{nip_html}<p class="address">{address_html}</p>'
+        f'{party_extra_html(extra, "address")}</td>'
     )
 
 
@@ -522,15 +670,36 @@ def _render_classic_html(
 ) -> str:
     """Render parsed invoice data with the compact accounting layout."""
     has_line_vat = any(row.get("line_vat") for row in rows)
+    has_discount = any(row["discount"] for row in rows)
+    discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     item_class = "items line-vat-items" if has_line_vat else "items"
+    if has_discount:
+        item_class += " discount-items"
+    discount_css = ""
+    if has_discount:
+        widths = (5, 20, 12, 13, 12, 8, 15, 15) if has_line_vat else (6, 27, 13, 15, 14, 9, 16)
+        discount_css = "".join(
+            f"\n.items.discount-items th:nth-child({index}) {{ width: {width}%; }}"
+            for index, width in enumerate(widths, 1)
+        )
+    discount_note = (
+        f'<p style="font-size:11px">{DISCOUNT_NOTE}</p>' if has_discount else ""
+    )
     line_html = "\n".join(
         "<tr>"
         f'<td class="number">{_e(row["number"])}</td>'
-        f"<td>{_e(row['description'])}</td>"
+        f"<td>{_e(row['description'])}{identifiers_html(row)}</td>"
         f'<td class="number">{_e(_format_pl_number(row["quantity"]))} {_e(row["unit"]) if row["unit"] else "—"}</td>'
         f'<td class="number">{_e(_format_pl_number(row["unit_net"]))} {_e(data["currency"])}</td>'
-        f'<td class="number">{_e(row["tax_rate"])}</td>'
+        + (
+            '<td class="number">'
+            + (_e(_format_pl_number(row["discount"])) + " " + _e(data["currency"])
+               if row["discount"] else "—")
+            + "</td>"
+            if has_discount else ""
+        )
+        + f'<td class="number">{_e(row["tax_rate"])}</td>'
         f'<td class="number">{_e(_format_pl_number(row["net"]))} {_e(data["currency"])}</td>'
         + (
             '<td class="number line-vat">'
@@ -550,11 +719,8 @@ def _render_classic_html(
         for item in summary
     )
     parties = "\n".join(
-        _party_html(label, data[key], data[address_key])
-        for label, key, address_key in (
-            ("Sprzedawca", "seller", "seller_address"),
-            ("Nabywca", "buyer", "buyer_address"),
-        )
+        _party_html(label, data[key], data[f"{key}_address"], data[f"{key}_extra"])
+        for label, key in (("Sprzedawca", "seller"), ("Nabywca", "buyer"))
     )
     payment_fields = []
     for label, key in (
@@ -590,6 +756,15 @@ def _render_classic_html(
         if descriptions
         else ""
     )
+    if data["terms"]:
+        extra += (
+            f'<section><h2>{TERMS_TITLE}</h2><table class="details">'
+            f"{terms_rows_html(data['terms'], 'th')}</table></section>"
+        )
+    if data["footers"]:
+        extra += (
+            f"<section><h2>{FOOTER_TITLE}</h2>{footers_html(data['footers'])}</section>"
+        )
     return f"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Faktura {_e(data["number"])}</title><style>
@@ -599,11 +774,11 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 .meta th, .details th {{ width: 43%; text-align: left; font-weight: normal; }} .parties {{ margin: 7px 0; }} .parties td {{ width: 50%; border-bottom: 1px solid #aaa; }} .nip, .address {{ color: #444; font-size: 12px; }} .items {{ font-size: 11px; }} .items th {{ text-align: left; border-top: 1px solid #777; background: #f4f4f4; }} .items th:nth-child(1) {{ width: 7%; }} .items th:nth-child(2) {{ width: 31%; }} .items th:nth-child(3) {{ width: 14%; }} .items th:nth-child(4) {{ width: 17%; }} .items th:nth-child(5) {{ width: 11%; }} .items th:nth-child(6) {{ width: 20%; }}
 .items.line-vat-items th:nth-child(2) {{ width: 23%; }} .items.line-vat-items th:nth-child(4) {{ width: 15%; }} .items.line-vat-items th:nth-child(6) {{ width: 15%; }} .items.line-vat-items th:nth-child(7) {{ width: 15%; }}
 .number {{ text-align: right; font-variant-numeric: tabular-nums; }} .vat th {{ border-top: 1px solid #777; text-align: left; background: #f4f4f4; }} .due {{ margin: 7px 0; padding: 7px 0; border-top: 2px solid #444; border-bottom: 2px solid #444; text-align: right; font-size: 17px; overflow-wrap: anywhere; }} .ksef {{ margin: 5px 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }}
-@page {{ size: A4; margin: 12mm; }} @media print {{ body {{ max-width: none; margin: 0; padding: 0; font-size: 10pt; }} section {{ break-inside: avoid; }} }}
+@page {{ size: A4; margin: 12mm; }} @media print {{ body {{ max-width: none; margin: 0; padding: 0; font-size: 10pt; }} section {{ break-inside: avoid; }} }}{discount_css}
 </style></head><body><h1>Faktura {_e(data["number"])}</h1>
 <table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{delivery}</table>{ksef}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
-<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table></section>
+<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th>{discount_header}<th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">Netto</th><th class="number">VAT</th></tr></thead><tbody>{summary_html}</tbody></table></section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(data["currency"])}</strong></p>{extra}</body></html>
 """
@@ -661,14 +836,24 @@ def render_fa3_html(
             template,
         )
     has_line_vat = any(row.get("line_vat") for row in rows)
+    has_discount = any(row["discount"] for row in rows)
+    discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
+    discount_note = f"<p>{DISCOUNT_NOTE}</p>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     line_html = "\n".join(
         "<tr>"
         f"<td>{_e(row['number'])}</td>"
-        f"<td>{_e(row['description'])}</td>"
+        f"<td>{_e(row['description'])}{identifiers_html(row)}</td>"
         f"<td>{_e(row['quantity'])} {_e(row['unit']) if row['unit'] else '—'}</td>"
         f"<td>{_e(row['unit_net'])} {_e(data['currency'])}</td>"
-        f"<td>{_e(row['tax_rate'])}</td>"
+        + (
+            "<td>"
+            + (_e(row["discount"]) + " " + _e(data["currency"])
+               if row["discount"] else "—")
+            + "</td>"
+            if has_discount else ""
+        )
+        + f"<td>{_e(row['tax_rate'])}</td>"
         f"<td>{_e(row['net'])} {_e(data['currency'])}</td>"
         + (
             '<td class="line-vat">'
@@ -729,6 +914,18 @@ def render_fa3_html(
         if payment_fields
         else ""
     )
+    seller_extra = party_extra_html(data["seller_extra"])
+    buyer_extra = party_extra_html(data["buyer_extra"])
+    closing_html = ""
+    if data["terms"]:
+        closing_html += (
+            f"<section><h2>{TERMS_TITLE}</h2><table>"
+            f"{terms_rows_html(data['terms'], 'th')}</table></section>"
+        )
+    if data["footers"]:
+        closing_html += (
+            f"<section><h2>{FOOTER_TITLE}</h2>{footers_html(data['footers'])}</section>"
+        )
     html = f"""<!doctype html>
 <html lang="pl">
 <head>
@@ -752,12 +949,12 @@ th {{ background: #eef2f5; }}
 <body>
 <header><h1>Faktura</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{delivery_date_html}</p></header>{ksef_number_html}{payment_html}
 <div class="parties">
-<section><h2>Sprzedawca</h2><p>{_e(data["seller"])}<br>{seller_address}</p></section>
-<section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p></section>
+<section><h2>Sprzedawca</h2><p>{_e(data["seller"])}<br>{seller_address}</p>{seller_extra}</section>
+<section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p>{buyer_extra}</section>
 </div>
-<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th><th>Cena netto</th><th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table></section>
+<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th><th>Cena netto</th>{discount_header}<th>VAT</th><th>Wartość netto</th>{vat_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
-<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(data["currency"])}</strong></div></section>
+<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(data["currency"])}</strong></div></section>{closing_html}
 </body>
 </html>
 """

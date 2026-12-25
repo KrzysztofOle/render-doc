@@ -516,7 +516,7 @@ def test_additional_descriptions_preserve_source_order(invoice_xml: bytes) -> No
 
 @pytest.mark.parametrize(
     "extra",
-    [b"<NrWiersza>1</NrWiersza>", b"<Nieznane>x</Nieznane>", b"<Klucz>x</Klucz>"],
+    [b"<NrWiersza>9</NrWiersza>", b"<Nieznane>x</Nieznane>", b"<Klucz>x</Klucz>"],
 )
 def test_unsupported_additional_description_shapes_are_rejected(
     invoice_xml: bytes, extra: bytes

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+<Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza>
+<WariantFormularza>3</WariantFormularza><DataWytworzeniaFa>2026-12-25T10:00:00Z</DataWytworzeniaFa></Naglowek>
+<Podmiot1><DaneIdentyfikacyjne><NIP>1111111111</NIP><Nazwa>Sprzedawca</Nazwa></DaneIdentyfikacyjne>
+<Adres><KodKraju>PL</KodKraju><AdresL1>ul. Sprzedawcy 1</AdresL1></Adres><AdresKoresp><KodKraju>PL</KodKraju><AdresL1>ul. Korespondencyjna 3</AdresL1></AdresKoresp><DaneKontaktowe><Email>sprzedawca@example.invalid</Email></DaneKontaktowe><DaneKontaktowe><Telefon>111000111</Telefon></DaneKontaktowe></Podmiot1>
+<Podmiot2><DaneIdentyfikacyjne><NIP>2222222222</NIP><Nazwa>Nabywca</Nazwa></DaneIdentyfikacyjne>
+<Adres><KodKraju>PL</KodKraju><AdresL1>ul. Nabywcy 2</AdresL1></Adres><DaneKontaktowe><Email>nabywca@example.invalid</Email></DaneKontaktowe><DaneKontaktowe><Telefon>222000222</Telefon></DaneKontaktowe><JST>2</JST><GV>2</GV></Podmiot2>
+<Fa><KodWaluty>PLN</KodWaluty><P_1>2026-12-25</P_1><P_1M>Miejscowość Żółć</P_1M><P_2>FV/R/1</P_2><WZ>WZ/2/2026</WZ><WZ>WZ/1/2026</WZ>
+<P_13_1>192.87</P_13_1><P_14_1>44.36</P_14_1><P_15>237.23</P_15>
+<Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>2</P_18A>
+<Zwolnienie><P_19N>1</P_19N></Zwolnienie><NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu>
+<P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
+<RodzajFaktury>VAT</RodzajFaktury><DodatkowyOpis><NrWiersza>2</NrWiersza><Klucz>Seria</Klucz><Wartosc>A-7</Wartosc></DodatkowyOpis><FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Pozycja 1</P_7><Indeks>IDX-ĄĘ-01</Indeks><P_8A>szt.</P_8A><P_8B>1</P_8B><P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12></FaWiersz><FaWiersz><NrWierszaFa>2</NrWierszaFa><P_7>Pozycja 2</P_7><GTIN>5900000000001</GTIN><PKWiU>62.01.11.0</PKWiU><P_8A>szt.</P_8A><P_8B>2</P_8B><P_9A>50.00</P_9A><P_10>7.13</P_10><P_11>92.87</P_11><P_12>23</P_12></FaWiersz><WarunkiTransakcji><Umowy><DataUmowy>2026-01-05</DataUmowy><NrUmowy>U/9</NrUmowy></Umowy><Zamowienia><DataZamowienia>2026-12-01</DataZamowienia><NrZamowienia>ZAM-1</NrZamowienia></Zamowienia><Zamowienia><NrZamowienia>ZAM-2</NrZamowienia></Zamowienia></WarunkiTransakcji></Fa><Stopka><Informacje><StopkaFaktury>Pierwsza stopka</StopkaFaktury></Informacje><Informacje><StopkaFaktury>Druga stopka</StopkaFaktury></Informacje></Stopka>
+</Faktura>

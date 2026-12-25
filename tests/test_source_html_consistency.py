@@ -64,6 +64,7 @@ EXAMPLE_NAMES = (
     "03-wiele-pozycji-dlugie-opisy-i-nazwy",
     "04-przelew-termin-rachunek",
     "05-warianty-vat-zero",
+    "06-rabat-kontakty-wz-stopka",
 )
 
 
@@ -210,6 +211,65 @@ def _assert_party(
     assert [
         node.text for node in _class_nodes(card, "party-address")
     ] == expected_address
+    expected_contacts = []
+    correspondence = party.find("fa:AdresKoresp", NS)
+    if correspondence is not None:
+        expected_contacts.append(
+            "Adres korespondencyjny:"
+            + "".join(
+                _source_text(correspondence, f"fa:{name}", required=False)
+                for name in ("KodKraju", "AdresL1", "AdresL2")
+            )
+        )
+    for contact in party.findall("fa:DaneKontaktowe", NS):
+        expected_contacts.append(
+            "".join(
+                f"{label}: {value}"
+                for label, name in (("E-mail", "Email"), ("Telefon", "Telefon"))
+                if (value := _source_text(contact, f"fa:{name}", required=False))
+            )
+        )
+    assert [
+        node.text for node in _class_nodes(card, "party-contact")
+    ] == expected_contacts
+
+
+def _assert_terms_and_footer(
+    root: _Node, source: ElementTree.Element, invoice: ElementTree.Element
+) -> None:
+    expected: list[tuple[str, str]] = []
+    if place := _source_text(invoice, "fa:P_1M", required=False):
+        expected.append(("Miejsce wystawienia", place))
+    if warehouse := [node.text.strip() for node in invoice.findall("fa:WZ", NS)]:
+        expected.append(("Dokumenty WZ", "".join(warehouse)))
+    for group, label, number_name, date_name in (
+        ("Umowy", "Umowy", "NrUmowy", "DataUmowy"),
+        ("Zamowienia", "Zamówienia", "NrZamowienia", "DataZamowienia"),
+    ):
+        values = []
+        for node in invoice.findall(f"fa:WarunkiTransakcji/fa:{group}", NS):
+            number = _source_text(node, f"fa:{number_name}", required=False)
+            day = _source_text(node, f"fa:{date_name}", required=False)
+            values.append(
+                f"{number} z dnia {day}" if number and day else number or f"z dnia {day}"
+            )
+        if values:
+            expected.append((label, "".join(values)))
+    actual = [
+        tuple(cell.text for cell in row.descendants("td"))
+        for table in _class_nodes(root, "terms")
+        for row in table.descendants("tr")
+    ]
+    assert actual == expected
+    footers = [
+        node.text.strip()
+        for node in source.findall("fa:Stopka/fa:Informacje/fa:StopkaFaktury", NS)
+    ]
+    assert [
+        paragraph.text
+        for section in _class_nodes(root, "invoice-footer")
+        for paragraph in section.descendants("p")
+    ] == footers
 
 
 def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> None:
@@ -248,17 +308,34 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     assert len(actual_rows) == len(source_rows)
     has_line_vat = any(row.find("fa:P_11Vat", NS) is not None for row in source_rows)
     assert ("Kwota VAT" in [node.text for node in items[0].descendants("th")]) == has_line_vat
+    has_discount = any(row.find("fa:P_10", NS) is not None for row in source_rows)
+    headers = [node.text for node in items[0].descendants("th")]
+    assert ("Rabat / obniżka" in headers) == has_discount
     for source_row, actual_row in zip(source_rows, actual_rows, strict=True):
         cells = actual_row.descendants("td")
-        assert len(cells) == 7 + int(has_line_vat)
+        assert len(cells) == 7 + int(has_line_vat) + int(has_discount)
         rate = _source_text(source_row, "fa:P_12")
         expected_rate = VAT_RATES[rate][0]
         expected = (
             _source_text(source_row, "fa:NrWierszaFa"),
-            _source_text(source_row, "fa:P_7"),
+            _source_text(source_row, "fa:P_7")
+            + "".join(
+                f"{name}: {value}"
+                for name in ("Indeks", "GTIN", "PKWiU")
+                if (value := _source_text(source_row, f"fa:{name}", required=False))
+            ),
             _pl_number(_source_text(source_row, "fa:P_8B")),
             _source_text(source_row, "fa:P_8A", required=False) or "—",
             _pl_number(_source_text(source_row, "fa:P_9A")),
+            *(
+                (
+                    _pl_number(discount)
+                    if (discount := _source_text(source_row, "fa:P_10", required=False))
+                    else "—",
+                )
+                if has_discount
+                else ()
+            ),
             expected_rate,
             _pl_number(_source_text(source_row, "fa:P_11")),
         )
@@ -327,7 +404,15 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     if extra_nodes:
         assert len(extra_tables) == 1
         expected_extra = [
-            (_source_text(node, "fa:Klucz"), _source_text(node, "fa:Wartosc"))
+            (
+                _source_text(node, "fa:Klucz")
+                + (
+                    f" (pozycja {line})"
+                    if (line := _source_text(node, "fa:NrWiersza", required=False))
+                    else ""
+                ),
+                _source_text(node, "fa:Wartosc"),
+            )
             for node in extra_nodes
         ]
         actual_extra = [
@@ -337,6 +422,7 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
         assert actual_extra == expected_extra
     else:
         assert not extra_tables
+    _assert_terms_and_footer(root, source, invoice)
 
 
 def _check_pair(xml_path: Path, html_path: Path) -> tuple[str, str]:

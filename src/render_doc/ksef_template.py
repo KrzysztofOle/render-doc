@@ -17,6 +17,17 @@ from datetime import date
 from decimal import Decimal
 from html import escape
 
+from render_doc.fragments import (
+    DISCOUNT_HEADER,
+    DISCOUNT_NOTE,
+    FOOTER_TITLE,
+    TERMS_TITLE,
+    footers_html,
+    identifiers_html,
+    party_extra_html,
+    terms_rows_html,
+)
+
 
 def _e(value: object) -> str:
     """Escape untrusted text from XML and caller-provided metadata."""
@@ -46,7 +57,27 @@ def _identity(value: object) -> tuple[str, str]:
     return str(value), ""
 
 
-def _party_card(heading: str, identity: object, address: object) -> str:
+# Applied only when a line carries P_10, so other documents keep their layout.
+_DISCOUNT_CSS = """
+.items.discount-items .col-name { width: 21%; }
+.items.discount-items .col-quantity { width: 9%; }
+.items.discount-items .col-unit { width: 8%; }
+.items.discount-items .col-price { width: 12%; }
+.items.discount-items .col-discount { width: 12%; }
+.items.discount-items .col-vat { width: 9%; }
+.items.discount-items .col-net { width: 13%; }
+.items.discount-items.line-vat-items .col-name { width: 19%; }
+.items.discount-items.line-vat-items .col-unit { width: 6%; }
+.items.discount-items.line-vat-items .col-price { width: 11%; }
+.items.discount-items.line-vat-items .col-discount { width: 11%; }
+.items.discount-items.line-vat-items .col-net { width: 12%; }
+.items.discount-items.line-vat-items .col-line-vat { width: 12%; }
+"""
+
+
+def _party_card(
+    heading: str, identity: object, address: object, extra: dict | None
+) -> str:
     name, nip = _identity(identity)
     lines = "".join(f'<p class="party-address">{_e(line)}</p>' for line in address)
     return (
@@ -55,6 +86,7 @@ def _party_card(heading: str, identity: object, address: object) -> str:
         f'<p class="party-name">{_e(name)}</p>'
         + (f'<p class="party-nip"><strong>NIP:</strong> {_e(nip)}</p>' if nip else "")
         + lines
+        + (party_extra_html(extra, "party-contact") if extra else "")
         + "</div>"
     )
 
@@ -205,8 +237,12 @@ def render_ksef_template(
     parties = (
         '<section class="section" aria-label="Dane kontrahentów">'
         '<div class="parties">'
-        + _party_card("Sprzedawca", data["seller"], data["seller_address"])
-        + _party_card("Nabywca", data["buyer"], data["buyer_address"])
+        + _party_card(
+            "Sprzedawca", data["seller"], data["seller_address"], data.get("seller_extra")
+        )
+        + _party_card(
+            "Nabywca", data["buyer"], data["buyer_address"], data.get("buyer_extra")
+        )
         + "</div></section>"
     )
     details = (
@@ -227,14 +263,40 @@ def render_ksef_template(
     has_line_vat = any(row.get("line_vat") for row in rows)
     vat_header = '<th class="col-line-vat number">Kwota VAT</th>' if has_line_vat else ""
     item_class = "items line-vat-items" if has_line_vat else "items"
+    has_discount = any(row.get("discount") for row in rows)
+    if has_discount:
+        item_class += " discount-items"
+    discount_header = (
+        f'<th class="col-discount number">{DISCOUNT_HEADER}</th>' if has_discount else ""
+    )
+    discount_note = (
+        f'<p class="footnote" style="font-size:9px">{DISCOUNT_NOTE}</p>'
+        if has_discount
+        else ""
+    )
+    # Conditional rules keep documents without these fields byte-identical.
+    style = _CSS + ("\n" + _DISCOUNT_CSS.strip() if has_discount else "")
+    if any(
+        party and (party["correspondence"] or party["contacts"])
+        for party in (data.get("seller_extra"), data.get("buyer_extra"))
+    ):
+        style += "\n.party-contact { font-size: 10px; }"
+    if data.get("terms"):
+        style += "\n.terms td:first-child { width: 35%; font-weight: 700; }"
     line_rows = "".join(
         "<tr>"
         f'<td class="line-index">{_e(row["number"])}</td>'
-        f'<td class="description">{_e(row["description"])}</td>'
+        f'<td class="description">{_e(row["description"])}{identifiers_html(row)}</td>'
         f'<td class="number">{_e(_pl_decimal(row["quantity"]))}</td>'
         f"<td>{_e(row['unit']) if row['unit'] else '—'}</td>"
         f'<td class="number">{_e(_pl_decimal(row["unit_net"]))}</td>'
-        f"<td>{_e(row['tax_rate'])}</td>"
+        + (
+            '<td class="number">'
+            + (_e(_pl_decimal(row["discount"])) if row.get("discount") else "—")
+            + "</td>"
+            if has_discount else ""
+        )
+        + f"<td>{_e(row['tax_rate'])}</td>"
         f'<td class="number">{_e(_pl_decimal(row["net"]))}</td>'
         + (
             '<td class="number line-vat">'
@@ -250,9 +312,9 @@ def render_ksef_template(
         f'<div class="table-wrap"><table class="{item_class}">'
         '<thead><tr><th class="col-nr">Lp.</th><th class="col-name">Nazwa towaru lub usługi</th>'
         '<th class="col-quantity number">Ilość</th><th class="col-unit">J.m.</th>'
-        '<th class="col-price number">Cena netto</th><th class="col-vat">VAT</th>'
+        f'<th class="col-price number">Cena netto</th>{discount_header}<th class="col-vat">VAT</th>'
         f'<th class="col-net number">Wartość netto</th>{vat_header}</tr></thead>'
-        f"<tbody>{line_rows}</tbody></table></div></section>"
+        f"<tbody>{line_rows}</tbody></table></div>{discount_note}</section>"
     )
     vat_rows = "".join(
         "<tr>"
@@ -304,6 +366,18 @@ def render_ksef_template(
         if extra_rows
         else ""
     )
+    if data.get("terms"):
+        extra += (
+            f'<section class="section"><h2 class="section-title">{TERMS_TITLE}</h2>'
+            f'<table class="terms"><tbody>{terms_rows_html(data["terms"])}'
+            "</tbody></table></section>"
+        )
+    if data.get("footers"):
+        extra += (
+            '<section class="section invoice-footer">'
+            f'<h2 class="section-title">{FOOTER_TITLE}</h2>'
+            f"{footers_html(data['footers'])}</section>"
+        )
     footer = (
         '<footer class="paper-footer">Podgląd danych faktury ustrukturyzowanej FA(3). '
         "Sam podgląd nie potwierdza autentyczności faktury w KSeF."
@@ -312,7 +386,7 @@ def render_ksef_template(
     return (
         '<!doctype html>\n<html lang="pl"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>Faktura {number}</title><style>{_CSS}</style></head><body>"
+        f"<title>Faktura {number}</title><style>{style}</style></head><body>"
         + header
         + parties
         + details

@@ -8,6 +8,12 @@ Samodzielny pakiet Python do lokalnego renderowania ograniczonego profilu
 podstawowej faktury KSeF FA(3) do kompletnego HTML. Renderowanie działa
 offline i nie wymaga KSeF_2 ani Comarch ERP Optima.
 
+## Kandydat 0.5.0
+
+Dodaje prezentację `P_10`, `Indeks`/`GTIN`/`PKWiU`, kontaktów i adresu korespondencyjnego stron,
+`P_1M`, `WZ`, umów i zamówień, `Stopka/Informacje` oraz `DodatkowyOpis` przypisany do pozycji.
+Publiczne API bez zmian. [Macierz pól i kwalifikacja](docs/release-0.5.0_PL.md).
+
 ## Kandydat 0.4.0
 
 Rozszerza `render_fa3_html` o prezentację aktywnego zwolnienia z podstawą
@@ -49,8 +55,8 @@ nieaktywnych oznaczeń `Adnotacje` poza zwolnieniem. Dla `P_19=1` i pozycji
 `zw` wyświetla dokładny tekst oraz rodzaj jednej podstawy prawnej `P_19A`,
 `P_19B` lub `P_19C`. Odrzuca pustą podstawę, kilka podstaw i sprzeczny
 znacznik `P_19N`. Dotychczasowy podgląd źródeł z `P_19N=1` pozostaje dostępny.
-Renderer prezentuje też ogólne wpisy `DodatkowyOpis`
-złożone z `Klucz` i `Wartosc`; warianty przypisane do wierszy są odrzucane.
+Renderer prezentuje wpisy `DodatkowyOpis`
+złożone z `Klucz` i `Wartosc`, opcjonalnie z `NrWiersza` wskazującym istniejącą pozycję.
 W `Platnosc` obsługuje opcjonalny pojedynczy `TerminPlatnosci` z opcjonalnym
 polem `Termin`. Opcjonalne `FormaPlatnosci` (kody od `1` do `7`) i pojedynczy
 `RachunekBankowy` z wymaganym `NrRB` są prezentowane niezależnie od terminu,
@@ -58,8 +64,8 @@ w kolejności FA(3). Brak daty nie powoduje podstawienia innej daty. Terminy wie
 `TerminOpis`, dodatkowe pola rachunku i pozostałe warianty płatności są odrzucane.
 Odrzuca inne waluty, stawki i warianty 0%, rodzaje faktury, dodatkowe pola i warianty, które
 mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur korygujących,
-zaliczkowych, uproszczonych, marży, rabatów ani kategorii VAT poza wskazanymi
-powyżej. Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
+zaliczkowych, uproszczonych, marży, cen brutto (`P_9B`/`P_11A`) ani kategorii VAT poza wskazanymi
+powyżej. Pola dodane w 0.5.0 opisuje [macierz](docs/release-0.5.0_PL.md). Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
 HTML jest samowystarczalny, używa osadzonego CSS, nie zawiera JavaScriptu ani zasobów
 zewnętrznych. Nie deklarujemy zgodności z generatorem MF ani z polem
 `CDN.DokumentyKSeF.DKF_Html` Optimy.
@@ -183,7 +189,7 @@ Przykładowy numer jest sztuczny; wygenerowany link nie będzie dowodem istnieni
 faktury. CLI odrzuca niepełne metadane QR.
 CLI odczytuje wyłącznie wskazany lokalny XML i zapisuje HTML jako UTF-8.
 
-Zestaw pięciu syntetycznych przykładów FA(3) z XML i HTML znajduje się w
+Zestaw sześciu syntetycznych przykładów FA(3) z XML i HTML znajduje się w
 [`docs/examples/classic/index.html`](docs/examples/classic/index.html).
 
 ## Testy
@@ -196,7 +202,7 @@ python -m pytest -q
 ```
 
 Test `tests/test_source_html_consistency.py` niezależnie odczytuje oczekiwane
-wartości z oryginalnych XML pięciu przykładów i porównuje je z właściwymi
+wartości z oryginalnych XML sześciu przykładów i porównuje je z właściwymi
 sekcjami szablonu `ksef`: stronami, każdą pozycją, podsumowaniem stawek,
 płatnościami/rachunkami i dodatkowymi opisami. Dodatkowo adaptuje istniejący
 jednopozycyjny XML w pamięci do wariantu 5% i `zw`; nie dodaje nowych fixture’ów.
@@ -212,7 +218,7 @@ walidacja FA(3). Uruchom celowaną kontrolę poleceniem:
 python -m pytest -q tests/test_source_html_consistency.py
 ```
 
-PASS dotyczy pięciu wersjonowanych syntetycznych fixture'ów i wskazanych
+PASS dotyczy sześciu wersjonowanych syntetycznych fixture'ów i wskazanych
 asercji; nie jest walidacją XSD ani dowodem kompletności dla wszystkich
 faktur FA(3). Korekty, zaliczki i pozostałe nieobsługiwane struktury nadal są
 odrzucane. Kontrola treści HTML nie kwalifikuje pola `DKF_Html` w Optimie.
