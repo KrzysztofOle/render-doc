@@ -36,3 +36,12 @@ Nadal odrzucane, także jako element obok obsługiwanych: `CN`, `Stopka/Rejestry
 - Łączny dokument testowy przechodzi XSD FA(3) 1-0E.
 - Zrzuty Edge headless trzech szablonów, w tym długie kwoty i 50-znakowy indeks: czytelne.
 - Ruff: jedno wcześniejsze `ISC004` w `tests/test_renderer.py`; pokrycie nie było mierzone.
+
+
+## Kwalifikacja w integracji (KSeF Optima Connector, LAP_KOL, LAB, 2026-12-25)
+
+- Cztery syntetyczne faktury KSeF DEMO przeszły przez usługę do `DKF_Html`; natywny podgląd Optimy
+  2027.0.1.7393 (bez licencji) pokazuje nowe pola w szablonie `ksef`, ze zrzutami ekranu.
+- Szablony `default` i `classic` sprawdzone tylko offline.
+- Względem wcześniej przypiętego `9f0c831` wynik zawiera dodatkowo cztery reguły CSS
+  `.line-vat-items` z obsługi `P_11Vat`; bez `P_11Vat` nie zmieniają wyglądu.
