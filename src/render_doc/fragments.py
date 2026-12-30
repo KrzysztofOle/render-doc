@@ -20,6 +20,10 @@ DISCOUNT_NOTE = (
     "Rabat lub obniżka (P_10) pochodzi ze źródła i nie jest ponownie "
     "odejmowana od wartości netto."
 )
+DISCOUNT_NOTE_GROSS = (
+    "Rabat lub obniżka (P_10) pochodzi ze źródła i nie jest ponownie "
+    "odejmowana od wartości pozycji."
+)
 TERMS_TITLE = "Dokumenty i warunki transakcji"
 FOOTER_TITLE = "Stopka faktury"
 SPLIT_PAYMENT_LABEL = "Mechanizm podzielonej płatności"

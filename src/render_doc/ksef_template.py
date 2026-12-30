@@ -21,6 +21,7 @@ from render_doc.fragments import (
     COMPLEX_PAYMENT_CSS,
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
+    DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
@@ -215,31 +216,42 @@ td { font-size: 10px; }
 
 def _ksef_fx_items_css(
     *,
+    has_unit_net: bool = True,
+    has_unit_gross: bool = False,
+    has_net: bool = True,
+    has_gross: bool = False,
     has_discount: bool,
     has_line_vat: bool,
     has_line_date: bool,
     has_line_rate: bool,
 ) -> str:
-    """Build conditional column-width rules when line dates or exchange rates are present."""
-    if not (has_line_date or has_line_rate):
+    """Build conditional column-width rules when extra FX or dual net/gross columns are present."""
+    has_extra_gn = (has_unit_net and has_unit_gross) or (has_net and has_gross)
+    if not (has_line_date or has_line_rate or has_extra_gn):
         return ""
     widths: dict[str, int] = {
         ".col-nr": 5,
-        ".col-quantity": 8,
-        ".col-unit": 6,
-        ".col-price": 11,
-        ".col-vat": 8,
-        ".col-net": 12,
+        ".col-quantity": 7 if has_extra_gn else 8,
+        ".col-unit": 5 if has_extra_gn else 6,
+        ".col-vat": 7 if has_extra_gn else 8,
     }
+    if has_unit_net:
+        widths[".col-price"] = 10 if has_extra_gn else 11
+    if has_unit_gross:
+        widths[".col-price-gross"] = 10 if has_extra_gn else 11
     if has_discount:
-        widths[".col-discount"] = 10
+        widths[".col-discount"] = 9 if has_extra_gn else 10
+    if has_net:
+        widths[".col-net"] = 10 if has_extra_gn else 12
+    if has_gross:
+        widths[".col-gross-val"] = 10 if has_extra_gn else 12
     if has_line_vat:
-        widths[".col-line-vat"] = 10
+        widths[".col-line-vat"] = 9 if has_extra_gn else 10
     if has_line_date:
-        widths[".col-line-date"] = 11
+        widths[".col-line-date"] = 10 if has_extra_gn else 11
     if has_line_rate:
-        widths[".col-line-rate"] = 10
-    widths[".col-name"] = 100 - sum(widths.values())
+        widths[".col-line-rate"] = 9 if has_extra_gn else 10
+    widths[".col-name"] = max(14, 100 - sum(widths.values()))
     rules = [
         f".items.fx-items {col} {{ width: {pct}%; }}"
         for col, pct in widths.items()
@@ -310,13 +322,38 @@ def render_ksef_template(
         )
         + "</div></section>"
     )
+    has_unit_net = any(row.get("unit_net") for row in rows)
+    has_unit_gross = any(row.get("unit_gross") for row in rows)
+    has_net = any(row.get("net") for row in rows)
+    has_gross = any(row.get("gross") for row in rows)
     has_line_vat = any(row.get("line_vat") for row in rows)
     has_discount = any(row.get("discount") for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
+    has_extra_gn = (has_unit_net and has_unit_gross) or (has_net and has_gross)
     cur_suffix = f" ({currency})" if is_fx else ""
+    unit_net_header = (
+        f'<th class="col-price number">Cena netto{cur_suffix}</th>'
+        if has_unit_net
+        else ""
+    )
+    unit_gross_header = (
+        f'<th class="{"col-price-gross" if has_unit_net else "col-price"} number">Cena brutto{cur_suffix}</th>'
+        if has_unit_gross
+        else ""
+    )
+    net_header = (
+        f'<th class="col-net number">Wartość netto{cur_suffix}</th>'
+        if has_net
+        else ""
+    )
+    gross_header = (
+        f'<th class="{"col-gross-val" if has_net else "col-net"} number">Wartość brutto{cur_suffix}</th>'
+        if has_gross
+        else ""
+    )
     vat_header = (
         f'<th class="col-line-vat number">Kwota VAT{cur_suffix}</th>'
         if has_line_vat
@@ -325,7 +362,7 @@ def render_ksef_template(
     item_class = "items line-vat-items" if has_line_vat else "items"
     if has_discount:
         item_class += " discount-items"
-    if has_line_date or has_line_rate:
+    if has_line_date or has_line_rate or has_extra_gn:
         item_class += " fx-items"
     discount_header = (
         f'<th class="col-discount number">{DISCOUNT_HEADER}{cur_suffix}</th>'
@@ -338,8 +375,9 @@ def render_ksef_template(
     line_rate_header = (
         '<th class="col-line-rate number">Kurs waluty</th>' if has_line_rate else ""
     )
+    discount_note_text = DISCOUNT_NOTE_GROSS if has_gross else DISCOUNT_NOTE
     discount_note = (
-        f'<p class="footnote" style="font-size:9px">{DISCOUNT_NOTE}</p>'
+        f'<p class="footnote" style="font-size:9px">{discount_note_text}</p>'
         if has_discount
         else ""
     )
@@ -351,6 +389,10 @@ def render_ksef_template(
     # Conditional rules keep documents without these fields byte-identical.
     style = _CSS + ("\n" + _DISCOUNT_CSS.strip() if has_discount else "")
     style += _ksef_fx_items_css(
+        has_unit_net=has_unit_net,
+        has_unit_gross=has_unit_gross,
+        has_net=has_net,
+        has_gross=has_gross,
         has_discount=has_discount,
         has_line_vat=has_line_vat,
         has_line_date=has_line_date,
@@ -387,7 +429,20 @@ def render_ksef_template(
         f'<td class="description">{_e(row["description"])}{identifiers_html(row)}{annex_15_html(row)}</td>'
         f'<td class="number">{_e(_pl_decimal(str(row["quantity"])))}</td>'
         f"<td>{_e(row['unit']) if row['unit'] else '—'}</td>"
-        f'<td class="number">{_e(_pl_decimal(str(row["unit_net"])))}</td>'
+        + (
+            '<td class="number">'
+            + (_e(_pl_decimal(str(row["unit_net"]))) if row.get("unit_net") else "—")
+            + "</td>"
+            if has_unit_net
+            else ""
+        )
+        + (
+            '<td class="number">'
+            + (_e(_pl_decimal(str(row["unit_gross"]))) if row.get("unit_gross") else "—")
+            + "</td>"
+            if has_unit_gross
+            else ""
+        )
         + (
             '<td class="number">'
             + (_e(_pl_decimal(str(row["discount"]))) if row.get("discount") else "—")
@@ -395,7 +450,20 @@ def render_ksef_template(
             if has_discount else ""
         )
         + f"<td>{_e(row['tax_rate'])}</td>"
-        f'<td class="number">{_e(_pl_decimal(str(row["net"])))}</td>'
+        + (
+            '<td class="number">'
+            + (_e(_pl_decimal(str(row["net"]))) if row.get("net") else "—")
+            + "</td>"
+            if has_net
+            else ""
+        )
+        + (
+            '<td class="number">'
+            + (_e(_pl_decimal(str(row["gross"]))) if row.get("gross") else "—")
+            + "</td>"
+            if has_gross
+            else ""
+        )
         + (
             '<td class="number line-vat">'
             + (_e(_pl_decimal(str(row["line_vat"]))) if row.get("line_vat") else "—")
@@ -422,8 +490,8 @@ def render_ksef_template(
         f'<div class="table-wrap"><table class="{item_class}">'
         '<thead><tr><th class="col-nr">Lp.</th><th class="col-name">Nazwa towaru lub usługi</th>'
         '<th class="col-quantity number">Ilość</th><th class="col-unit">J.m.</th>'
-        f'<th class="col-price number">Cena netto{cur_suffix}</th>{discount_header}<th class="col-vat">VAT</th>'
-        f'<th class="col-net number">Wartość netto{cur_suffix}</th>{vat_header}{line_date_header}{line_rate_header}</tr></thead>'
+        f'{unit_net_header}{unit_gross_header}{discount_header}<th class="col-vat">VAT</th>'
+        f'{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead>'
         f"<tbody>{line_rows}</tbody></table></div>{discount_note}</section>"
     )
     vat_table_class = "vat-summary has-vat-pln" if has_vat_pln else "vat-summary"

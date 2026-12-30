@@ -36,8 +36,11 @@ przy czym w `Podmiot2` wymagane są `JST=2` i `GV=2` (faktura nie dotyczy
 jednostki podrzędnej JST ani członka grupy VAT); `1` i inne wartości są
 odrzucane, podobnie jak każdy element `Podmiot3`,
 opcjonalne pojedyncze linie adresu, opis pozycji `P_7`, ilość `P_8B`, jednostkę
-`P_8A`, cenę jednostkową netto `P_9A`, wartość netto pozycji `P_11`, źródłowy
-numer `NrWierszaFa`, stawkę `P_12`, opcjonalną datę dostawy/usługi pozycji `P_6A`
+`P_8A`, cenę jednostkową netto `P_9A` i/lub brutto `P_9B`, wartość netto pozycji
+`P_11` i/lub brutto `P_11A` (z niezależną prezentacją obu wariantów oraz dokumentów
+mieszanych, bez automatycznego przeliczania netto↔brutto i bez zerowania braków;
+zobacz [macierz pokrycia netto/brutto](docs/gross-net-fa3-coverage-matrix_PL.md)),
+źródłowy numer `NrWierszaFa`, stawkę `P_12`, opcjonalną datę dostawy/usługi pozycji `P_6A`
 (wyłącznie jako data dostawy, bez utożsamiania z datą kursu) oraz opcjonalny kurs
 waluty pozycji `KursWaluty` z zachowaniem pełnej skali `Decimal`, kolejności źródłowej,
 duplikatów i braków (`—`). Kandydat po 0.4.0 pokazuje także opcjonalne
@@ -90,7 +93,7 @@ odrzucane (`UnsupportedDocumentError`). Macierz pokrycia:
 Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, rodzaje faktury,
 procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), `BrakID`, dodatkowe pola i warianty, które
 mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur korygujących,
-zaliczkowych, uproszczonych, marży, cen brutto (`P_9B`/`P_11A`), ryczałtu taksówek (`P_14_4W`)
+zaliczkowych, uproszczonych, marży, akcyzy (`KwotaAkcyzy`), ryczałtu taksówek (`P_14_4W`)
 ani kategorii VAT poza wskazanymi powyżej. Pola dodane w 0.5.0 opisuje
 [macierz](docs/release-0.5.0_PL.md). Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
 HTML jest samowystarczalny, używa osadzonego CSS, nie zawiera JavaScriptu ani zasobów

@@ -340,8 +340,16 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     assert len(actual_rows) == len(source_rows)
     currency = _source_text(invoice, "fa:KodWaluty")
     cur_suffix = f" ({currency})" if currency != "PLN" else ""
+    has_unit_net = any(row.find("fa:P_9A", NS) is not None for row in source_rows)
+    has_unit_gross = any(row.find("fa:P_9B", NS) is not None for row in source_rows)
+    has_net = any(row.find("fa:P_11", NS) is not None for row in source_rows)
+    has_gross = any(row.find("fa:P_11A", NS) is not None for row in source_rows)
     has_line_vat = any(row.find("fa:P_11Vat", NS) is not None for row in source_rows)
     headers = [node.text for node in items[0].descendants("th")]
+    assert (f"Cena netto{cur_suffix}" in headers) == has_unit_net
+    assert (f"Cena brutto{cur_suffix}" in headers) == has_unit_gross
+    assert (f"Wartość netto{cur_suffix}" in headers) == has_net
+    assert (f"Wartość brutto{cur_suffix}" in headers) == has_gross
     assert (f"Kwota VAT{cur_suffix}" in headers) == has_line_vat
     has_discount = any(row.find("fa:P_10", NS) is not None for row in source_rows)
     assert (f"Rabat / obniżka{cur_suffix}" in headers) == has_discount
@@ -352,7 +360,11 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     for source_row, actual_row in zip(source_rows, actual_rows, strict=True):
         cells = actual_row.descendants("td")
         assert len(cells) == (
-            7
+            5
+            + int(has_unit_net)
+            + int(has_unit_gross)
+            + int(has_net)
+            + int(has_gross)
             + int(has_line_vat)
             + int(has_discount)
             + int(has_line_date)
@@ -371,7 +383,7 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
         for other_index, other_cell in enumerate(cells):
             if other_index != 1:
                 assert not _class_nodes(other_cell, "annex-15")
-        expected = (
+        expected: tuple[str, ...] = (
             _source_text(source_row, "fa:NrWierszaFa"),
             _source_text(source_row, "fa:P_7")
             + "".join(
@@ -382,19 +394,23 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
             + ("Załącznik nr 15" if has_annex_15 else ""),
             _pl_number(_source_text(source_row, "fa:P_8B")),
             _source_text(source_row, "fa:P_8A", required=False) or "—",
-            _pl_number(_source_text(source_row, "fa:P_9A")),
-            *(
-                (
-                    _pl_number(discount)
-                    if (discount := _source_text(source_row, "fa:P_10", required=False))
-                    else "—",
-                )
-                if has_discount
-                else ()
-            ),
-            expected_rate,
-            _pl_number(_source_text(source_row, "fa:P_11")),
         )
+        if has_unit_net:
+            val = _source_text(source_row, "fa:P_9A", required=False)
+            expected += (_pl_number(val) if val else "—",)
+        if has_unit_gross:
+            val = _source_text(source_row, "fa:P_9B", required=False)
+            expected += (_pl_number(val) if val else "—",)
+        if has_discount:
+            discount = _source_text(source_row, "fa:P_10", required=False)
+            expected += (_pl_number(discount) if discount else "—",)
+        expected += (expected_rate,)
+        if has_net:
+            val = _source_text(source_row, "fa:P_11", required=False)
+            expected += (_pl_number(val) if val else "—",)
+        if has_gross:
+            val = _source_text(source_row, "fa:P_11A", required=False)
+            expected += (_pl_number(val) if val else "—",)
         if has_line_vat:
             line_vat = _source_text(source_row, "fa:P_11Vat", required=False)
             expected += (_pl_number(line_vat) if line_vat else "—",)

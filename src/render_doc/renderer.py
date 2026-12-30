@@ -31,6 +31,7 @@ from render_doc.fragments import (
     COMPLEX_PAYMENT_CSS,
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
+    DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
@@ -997,30 +998,44 @@ def _party_html(
 
 def _classic_item_column_widths(
     *,
+    has_unit_net: bool = True,
+    has_unit_gross: bool = False,
+    has_net: bool = True,
+    has_gross: bool = False,
     has_discount: bool,
     has_line_vat: bool,
     has_line_date: bool,
     has_line_rate: bool,
 ) -> tuple[int, ...] | None:
     """Return percentage column widths for classic items table when extra columns are active."""
-    if not (has_discount or has_line_vat or has_line_date or has_line_rate):
+    both_prices = has_unit_net and has_unit_gross
+    both_values = has_net and has_gross
+    has_extra_gn = both_prices or both_values
+    if not (has_discount or has_line_vat or has_line_date or has_line_rate or has_extra_gn):
         return None
-    if has_discount and not (has_line_date or has_line_rate):
+    if has_discount and not (has_line_date or has_line_rate or has_extra_gn):
         return (5, 20, 12, 13, 12, 8, 15, 15) if has_line_vat else (6, 27, 13, 15, 14, 9, 16)
-    if not (has_line_date or has_line_rate):
+    if not (has_line_date or has_line_rate or has_extra_gn):
         return None
-    # Base columns: Nr, Opis, Ilość/jedn., Cena netto, [Rabat], VAT, Wartość netto, [Kwota VAT], [Data dostawy], [Kurs]
-    widths: list[int] = [5, 0, 11, 12]
+    widths: list[int] = [5, 0, 10]
+    if has_unit_net:
+        widths.append(10 if has_extra_gn else 12)
+    if has_unit_gross:
+        widths.append(10 if has_extra_gn else 12)
     if has_discount:
-        widths.append(10)
-    widths.extend([8, 13])
+        widths.append(9 if has_extra_gn else 10)
+    widths.append(7 if has_extra_gn else 8)
+    if has_net:
+        widths.append(11 if has_extra_gn else 13)
+    if has_gross:
+        widths.append(11 if has_extra_gn else 13)
     if has_line_vat:
-        widths.append(11)
+        widths.append(10 if has_extra_gn else 11)
     if has_line_date:
-        widths.append(11)
+        widths.append(10 if has_extra_gn else 11)
     if has_line_rate:
-        widths.append(10)
-    widths[1] = 100 - sum(widths)
+        widths.append(9 if has_extra_gn else 10)
+    widths[1] = max(12, 100 - sum(widths))
     return tuple(widths)
 
 
@@ -1033,6 +1048,10 @@ def _render_classic_html(
 ) -> str:
     """Render parsed invoice data with the compact accounting layout."""
     currency = str(data["currency"])
+    has_unit_net = any(row.get("unit_net") for row in rows)
+    has_unit_gross = any(row.get("unit_gross") for row in rows)
+    has_net = any(row.get("net") for row in rows)
+    has_gross = any(row.get("gross") for row in rows)
     has_line_vat = any(row.get("line_vat") for row in rows)
     has_discount = any(row["discount"] for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
@@ -1040,24 +1059,37 @@ def _render_classic_html(
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_split_payment = bool(data.get("split_payment"))
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
+    unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
+    unit_gross_header = "<th>Cena brutto</th>" if has_unit_gross else ""
+    net_header = "<th>Wartość netto</th>" if has_net else ""
+    gross_header = "<th>Wartość brutto</th>" if has_gross else ""
     discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     line_date_header = "<th>Data dostawy</th>" if has_line_date else ""
     line_rate_header = '<th class="number">Kurs waluty</th>' if has_line_rate else ""
+    has_extra_gn = (has_unit_net and has_unit_gross) or (has_net and has_gross)
     item_class = "items line-vat-items" if has_line_vat else "items"
     if has_discount:
         item_class += " discount-items"
-    if has_line_date or has_line_rate:
+    if has_line_date or has_line_rate or has_extra_gn:
         item_class += " fx-items"
     extra_css = ""
     widths = _classic_item_column_widths(
+        has_unit_net=has_unit_net,
+        has_unit_gross=has_unit_gross,
+        has_net=has_net,
+        has_gross=has_gross,
         has_discount=has_discount,
         has_line_vat=has_line_vat,
         has_line_date=has_line_date,
         has_line_rate=has_line_rate,
     )
     if widths is not None:
-        selector = ".items.fx-items" if (has_line_date or has_line_rate) else ".items.discount-items"
+        selector = (
+            ".items.fx-items"
+            if (has_line_date or has_line_rate or has_extra_gn)
+            else ".items.discount-items"
+        )
         extra_css = "".join(
             f"\n{selector} th:nth-child({index}) {{ width: {width}%; }}"
             for index, width in enumerate(widths, 1)
@@ -1074,15 +1106,37 @@ def _render_classic_html(
             "\n.annex-15 { display: inline-block; margin-top: 2px; padding: 0 4px; "
             "border: 1px solid #777; background: #f4f4f4; font-weight: bold; font-size: 10px; }"
         )
+    discount_note_text = DISCOUNT_NOTE_GROSS if has_gross else DISCOUNT_NOTE
     discount_note = (
-        f'<p style="font-size:11px">{DISCOUNT_NOTE}</p>' if has_discount else ""
+        f'<p style="font-size:11px">{discount_note_text}</p>' if has_discount else ""
     )
     line_html = "\n".join(
         "<tr>"
         f'<td class="number">{_e(str(row["number"]))}</td>'
         f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
         f'<td class="number">{_e(_format_pl_number(str(row["quantity"])))} {_e(str(row["unit"])) if row["unit"] else "—"}</td>'
-        f'<td class="number">{_e(_format_pl_number(str(row["unit_net"])))} {_e(currency)}</td>'
+        + (
+            '<td class="number">'
+            + (
+                _e(_format_pl_number(str(row["unit_net"]))) + " " + _e(currency)
+                if row.get("unit_net")
+                else "—"
+            )
+            + "</td>"
+            if has_unit_net
+            else ""
+        )
+        + (
+            '<td class="number">'
+            + (
+                _e(_format_pl_number(str(row["unit_gross"]))) + " " + _e(currency)
+                if row.get("unit_gross")
+                else "—"
+            )
+            + "</td>"
+            if has_unit_gross
+            else ""
+        )
         + (
             '<td class="number">'
             + (_e(_format_pl_number(str(row["discount"]))) + " " + _e(currency)
@@ -1091,7 +1145,28 @@ def _render_classic_html(
             if has_discount else ""
         )
         + f'<td class="number">{_e(str(row["tax_rate"]))}</td>'
-        f'<td class="number">{_e(_format_pl_number(str(row["net"])))} {_e(currency)}</td>'
+        + (
+            '<td class="number">'
+            + (
+                _e(_format_pl_number(str(row["net"]))) + " " + _e(currency)
+                if row.get("net")
+                else "—"
+            )
+            + "</td>"
+            if has_net
+            else ""
+        )
+        + (
+            '<td class="number">'
+            + (
+                _e(_format_pl_number(str(row["gross"]))) + " " + _e(currency)
+                if row.get("gross")
+                else "—"
+            )
+            + "</td>"
+            if has_gross
+            else ""
+        )
         + (
             '<td class="number line-vat">'
             + (_e(_format_pl_number(str(row["line_vat"]))) + " " + _e(currency)
@@ -1224,7 +1299,7 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 </style></head><body><h1>Faktura {_e(data["number"])}</h1>
 <table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
-<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th>{discount_header}<th>VAT</th><th>Wartość netto</th>{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
+<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table></section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{extra}</body></html>
 """
@@ -1282,14 +1357,23 @@ def render_fa3_html(
             template,
         )
     currency = str(data["currency"])
+    has_unit_net = any(row.get("unit_net") for row in rows)
+    has_unit_gross = any(row.get("unit_gross") for row in rows)
+    has_net = any(row.get("net") for row in rows)
+    has_gross = any(row.get("gross") for row in rows)
     has_line_vat = any(row.get("line_vat") for row in rows)
     has_discount = any(row["discount"] for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_split_payment = bool(data.get("split_payment"))
+    unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
+    unit_gross_header = "<th>Cena brutto</th>" if has_unit_gross else ""
+    net_header = "<th>Wartość netto</th>" if has_net else ""
+    gross_header = "<th>Wartość brutto</th>" if has_gross else ""
     discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
-    discount_note = f"<p>{DISCOUNT_NOTE}</p>" if has_discount else ""
+    discount_note_text = DISCOUNT_NOTE_GROSS if has_gross else DISCOUNT_NOTE
+    discount_note = f"<p>{discount_note_text}</p>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     line_date_header = "<th>Data dostawy</th>" if has_line_date else ""
     line_rate_header = "<th>Kurs waluty</th>" if has_line_rate else ""
@@ -1298,7 +1382,28 @@ def render_fa3_html(
         f"<td>{_e(str(row['number']))}</td>"
         f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
         f"<td>{_e(str(row['quantity']))} {_e(str(row['unit'])) if row['unit'] else '—'}</td>"
-        f"<td>{_e(str(row['unit_net']))} {_e(currency)}</td>"
+        + (
+            "<td>"
+            + (
+                _e(str(row["unit_net"])) + " " + _e(currency)
+                if row.get("unit_net")
+                else "—"
+            )
+            + "</td>"
+            if has_unit_net
+            else ""
+        )
+        + (
+            "<td>"
+            + (
+                _e(str(row["unit_gross"])) + " " + _e(currency)
+                if row.get("unit_gross")
+                else "—"
+            )
+            + "</td>"
+            if has_unit_gross
+            else ""
+        )
         + (
             "<td>"
             + (_e(str(row["discount"])) + " " + _e(currency)
@@ -1307,7 +1412,28 @@ def render_fa3_html(
             if has_discount else ""
         )
         + f"<td>{_e(str(row['tax_rate']))}</td>"
-        f"<td>{_e(str(row['net']))} {_e(currency)}</td>"
+        + (
+            "<td>"
+            + (
+                _e(str(row["net"])) + " " + _e(currency)
+                if row.get("net")
+                else "—"
+            )
+            + "</td>"
+            if has_net
+            else ""
+        )
+        + (
+            "<td>"
+            + (
+                _e(str(row["gross"])) + " " + _e(currency)
+                if row.get("gross")
+                else "—"
+            )
+            + "</td>"
+            if has_gross
+            else ""
+        )
         + (
             '<td class="line-vat">'
             + (_e(str(row["line_vat"])) + " " + _e(currency)
@@ -1471,7 +1597,7 @@ th {{ background: #eef2f5; }}
 <section><h2>Sprzedawca</h2><p>{_e(data["seller"])}<br>{seller_address}</p>{seller_extra}</section>
 <section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p>{buyer_extra}</section>
 </div>
-<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th><th>Cena netto</th>{discount_header}<th>VAT</th><th>Wartość netto</th>{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
+<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
 <section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div></section>{closing_html}
 </body>
