@@ -6,6 +6,20 @@
   "next": null,
   "tasks": [
     {
+      "id": "RENDER-DOC-FA3-CORRECTIONS-01",
+      "title": "Obsługa faktur korygujących FA(3) typu KOR (DaneFaKorygowanej, PrzyczynaKorekty, TypKorekty, StanPrzed)",
+      "status": "PASS",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "COMPLETE: obsługa RodzajFaktury=KOR we wszystkich 3 szablonach default/classic/ksef (DaneFaKorygowanej z KSeF i poza KSeF, PrzyczynaKorekty, TypKorekty 1-3, OkresFaKorygowanej, NrFaKorygowany, FaWiersz/StanPrzed=1 z kolumną Stan Przed korektą / Po korekcie, ujemne kwoty źródłowe); testy test_corrections.py (489 PASS, 1 SKIP, Ruff PASS na zmienionych plikach); pełna kwalifikacja Validation Lab MCP RENDERER-REGRESS-20261230-174452-1FDFDF (74 dok., 444 próby): dev 60/74 (81,08%) dla każdego szablonu (180/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 297/297 kontroli semantycznych PASS w tym correction 6/6, 6 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-172845-F63570); pinned 0.5.0 bez zmian (39/74 = 52,70%). Bez publikacji pakietu.",
+      "depends": [
+        "RENDER-DOC-FA3-FOREIGN-PARTIES-01"
+      ],
+      "issue": "Poza zakresem: zaliczki ZAL/ROZ, Podmiot1K/Podmiot2K, historyczne/specjalne stawki VAT, OSS, KwotaAkcyzy. KB-Central PENDING.",
+      "proposal": false,
+      "evidence": "tests/test_corrections.py"
+    },
+    {
       "id": "RENDER-DOC-FA3-FOREIGN-PARTIES-01",
       "title": "Obsługa identyfikatorów kontrahentów UE i pozaunijnych (PrefiksPodatnika, KodUE/NrVatUE, KodKraju/NrID, BrakID)",
       "status": "PASS",
@@ -237,6 +251,14 @@
       "status": "PASS",
       "summary": "COMPLETE: dodano Podmiot1/PrefiksPodatnika oraz Podmiot2 KodUE/NrVatUE, KodKraju/NrID, BrakID=1 i opcjonalną Nazwę w szablonach default/classic/ksef bez zmiany publicznego API i bez modyfikacji wartości źródłowych. pytest 468 PASS, 1 SKIP; Ruff PASS na zmienionych plikach (6 wcześniejszych E402 w niezmienianych plikach testowych). Kwalifikacja MCP RENDERER-REGRESS-20261230-172845-F63570: dev 58/74 (78,38%) per szablon, 174/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 błędów semantycznych, 6 FIXED_ERROR, 0 regresji vs RENDERER-REGRESS-20261230-164340-D860DA; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
       "evidence": "tests/test_foreign_parties.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-CORRECTIONS-01",
+      "status": "PASS",
+      "summary": "COMPLETE: dodano obsługę RodzajFaktury=KOR (DaneFaKorygowanej KSeF i Poza KSeF, PrzyczynaKorekty, TypKorekty, OkresFaKorygowanej, NrFaKorygowany, FaWiersz/StanPrzed=1) we wszystkich 3 szablonach default/classic/ksef. pytest 489 PASS, 1 SKIP; Ruff PASS na zmienionych plikach. Kwalifikacja MCP RENDERER-REGRESS-20261230-174452-1FDFDF: dev 60/74 (81,08%) per szablon, 180/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 6 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-172845-F63570; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
+      "evidence": "tests/test_corrections.py"
     }
   ]
 }

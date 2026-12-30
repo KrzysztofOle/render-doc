@@ -19,6 +19,10 @@ from html import escape
 
 from render_doc.fragments import (
     COMPLEX_PAYMENT_CSS,
+    CORRECTION_CSS,
+    CORRECTION_LINES_NOTE,
+    CORRECTION_STATUS_HEADER,
+    CORRECTION_TITLE,
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
@@ -27,6 +31,8 @@ from render_doc.fragments import (
     TERMS_TITLE,
     annex_15_html,
     complex_payment_html,
+    correction_section_html,
+    correction_state_badge,
     footers_html,
     identifiers_html,
     is_simple_payment,
@@ -306,6 +312,9 @@ def render_ksef_template(
     raw_currency = str(data["currency"])
     currency = _e(raw_currency)
     is_fx = raw_currency != "PLN"
+    is_correction = data.get("invoice_type") == "KOR"
+    doc_label = "Faktura korygująca" if is_correction else "Faktura"
+    doc_type_badge = "FAKTURA KORYGUJĄCA" if is_correction else "FAKTURA VAT"
     ksef_line = (
         f'<p class="ksef-number"><strong>Numer KSeF:</strong> {_e(ksef_number)}</p>'
         if ksef_number is not None
@@ -318,8 +327,20 @@ def render_ksef_template(
         '<div class="invoice-meta">'
         '<span class="label">Numer faktury</span>'
         f'<div class="invoice-number">{number}</div>'
-        '<div class="invoice-type">FAKTURA VAT</div>'
+        f'<div class="invoice-type">{doc_type_badge}</div>'
         f"{ksef_line}</div></header>"
+    )
+    correction_section = (
+        f'<section class="section correction-section"><h2 class="section-title">{CORRECTION_TITLE}</h2>'
+        + correction_section_html(
+            data["correction"],
+            format_date=_pl_date,
+            table_class="extra",
+            label_tag="td",
+        )
+        + "</section>"
+        if is_correction and data.get("correction")
+        else ""
     )
     parties = (
         '<section class="section" aria-label="Dane kontrahentów">'
@@ -354,6 +375,7 @@ def render_ksef_template(
         )
         + "</div></section>"
     )
+    has_before_correction = any(row.get("before_correction") for row in rows)
     has_unit_net = any(row.get("unit_net") for row in rows)
     has_unit_gross = any(row.get("unit_gross") for row in rows)
     has_net = any(row.get("net") for row in rows)
@@ -451,14 +473,37 @@ def render_ksef_template(
             "border: 1px solid #8a949e; border-radius: 2px; background: #f6f7fa; "
             "color: #343a40; font-size: 9px; font-weight: 700; }"
         )
+    if is_correction:
+        style += "\n" + CORRECTION_CSS
+    if has_before_correction:
+        style += "\n.items .col-state { width: 11%; }"
     payment_obj = data.get("payment")
     complex_payment = not is_simple_payment(payment_obj)
     if complex_payment:
         style += "\n" + COMPLEX_PAYMENT_CSS
+    state_header = (
+        f'<th class="col-state">{CORRECTION_STATUS_HEADER}</th>'
+        if has_before_correction
+        else ""
+    )
+    correction_note = (
+        f'<p class="footnote correction-lines-note" style="font-size:9px">{CORRECTION_LINES_NOTE}</p>'
+        if has_before_correction
+        else ""
+    )
     line_rows = "".join(
-        "<tr>"
-        f'<td class="line-index">{_e(row["number"])}</td>'
-        f'<td class="description">{_e(row["description"])}{identifiers_html(row)}{annex_15_html(row)}</td>'
+        (
+            '<tr class="before-correction">'
+            if row.get("before_correction")
+            else ('<tr class="after-correction">' if has_before_correction else "<tr>")
+        )
+        + f'<td class="line-index">{_e(row["number"])}</td>'
+        + (
+            f'<td class="correction-state">{correction_state_badge(row)}</td>'
+            if has_before_correction
+            else ""
+        )
+        + f'<td class="description">{_e(row["description"])}{identifiers_html(row)}{annex_15_html(row)}</td>'
         f'<td class="number">{_e(_pl_decimal(str(row["quantity"])))}</td>'
         f"<td>{_e(row['unit']) if row['unit'] else '—'}</td>"
         + (
@@ -520,11 +565,11 @@ def render_ksef_template(
     items = (
         '<section class="section"><h2 class="section-title">Pozycje faktury</h2>'
         f'<div class="table-wrap"><table class="{item_class}">'
-        '<thead><tr><th class="col-nr">Lp.</th><th class="col-name">Nazwa towaru lub usługi</th>'
+        f'<thead><tr><th class="col-nr">Lp.</th>{state_header}<th class="col-name">Nazwa towaru lub usługi</th>'
         '<th class="col-quantity number">Ilość</th><th class="col-unit">J.m.</th>'
         f'{unit_net_header}{unit_gross_header}{discount_header}<th class="col-vat">VAT</th>'
         f'{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead>'
-        f"<tbody>{line_rows}</tbody></table></div>{discount_note}</section>"
+        f"<tbody>{line_rows}</tbody></table></div>{discount_note}{correction_note}</section>"
     )
     vat_table_class = "vat-summary has-vat-pln" if has_vat_pln else "vat-summary"
     vat_pln_header = (
@@ -626,10 +671,11 @@ def render_ksef_template(
     return (
         '<!doctype html>\n<html lang="pl"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>Faktura {number}</title><style>{style}</style></head><body>"
+        f"<title>{doc_label} {number}</title><style>{style}</style></head><body>"
         + header
         + parties
         + details
+        + correction_section
         + items
         + tax
         + payment

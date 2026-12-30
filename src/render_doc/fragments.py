@@ -26,6 +26,15 @@ DISCOUNT_NOTE_GROSS = (
 )
 TERMS_TITLE = "Dokumenty i warunki transakcji"
 FOOTER_TITLE = "Stopka faktury"
+CORRECTION_TITLE = "Dane faktury korygowanej"
+CORRECTION_STATUS_HEADER = "Stan"
+BEFORE_CORRECTION_LABEL = "Przed korektą"
+AFTER_CORRECTION_LABEL = "Po korekcie"
+CORRECTION_LINES_NOTE = (
+    "Wiersze oznaczone jako „Przed korektą” (StanPrzed=1) przedstawiają stan "
+    "pierwotny sprzed korekty i nie stanowią wartości aktualnych. "
+    "Kwoty w podsumowaniu pochodzą bezpośrednio z XML faktury korygującej."
+)
 SPLIT_PAYMENT_LABEL = "Mechanizm podzielonej płatności"
 ANNEX_15_LABEL = "Załącznik nr 15"
 
@@ -281,3 +290,89 @@ COMPLEX_PAYMENT_CSS = (
     "margin: 2px 0; overflow-wrap: anywhere; word-break: break-word; } "
     ".factor-account-card { border-left: 3px solid #687078; }"
 )
+
+
+CORRECTION_CSS = (
+    ".correction-section { margin-top: 8px; } "
+    ".correction-meta { width: 100%; border-collapse: collapse; margin-bottom: 6px; } "
+    ".correction-invoices { width: 100%; border-collapse: collapse; table-layout: fixed; } "
+    ".correction-invoices th, .correction-invoices td { "
+    "border: 1px solid #c7c7c7; padding: 4px 5px; vertical-align: top; overflow-wrap: anywhere; } "
+    ".correction-invoices th { background: #f4f4f4; text-align: left; } "
+    "tr.before-correction { background: #f8f9fa; color: #555; } "
+    ".correction-badge-before, .correction-badge-after { "
+    "display: inline-block; padding: 1px 4px; border-radius: 2px; font-size: 9px; font-weight: 700; } "
+    ".correction-badge-before { border: 1px solid #8a949e; background: #eef1f4; color: #495057; } "
+    ".correction-badge-after { border: 1px solid #17324d; background: #e8f0f8; color: #17324d; }"
+)
+
+
+def correction_state_badge(row: dict) -> str:
+    """Return the HTML cell badge distinguishing before-correction and after-correction lines."""
+    if row.get("before_correction"):
+        return f'<span class="correction-badge-before">{BEFORE_CORRECTION_LABEL}</span>'
+    return f'<span class="correction-badge-after">{AFTER_CORRECTION_LABEL}</span>'
+
+
+def correction_section_html(
+    correction: dict,
+    *,
+    format_date,
+    table_class: str = "correction-meta",
+    label_tag: str = "th",
+) -> str:
+    """Render structured FA(3) KOR correction metadata and corrected invoice references."""
+    meta_rows: list[str] = []
+    if correction.get("reason"):
+        meta_rows.append(
+            f'<tr class="correction-reason"><{label_tag}>Przyczyna korekty</{label_tag}>'
+            f"<td>{_e(correction['reason'])}</td></tr>"
+        )
+    if correction.get("correction_kind_label"):
+        kind_code = correction.get("correction_kind", "")
+        meta_rows.append(
+            f'<tr class="correction-kind"><{label_tag}>Typ korekty</{label_tag}>'
+            f"<td>{_e(kind_code)} — {_e(correction['correction_kind_label'])}</td></tr>"
+        )
+    if correction.get("corrected_period"):
+        meta_rows.append(
+            f'<tr class="correction-period"><{label_tag}>Okres faktury korygowanej</{label_tag}>'
+            f"<td>{_e(correction['corrected_period'])}</td></tr>"
+        )
+    if correction.get("corrected_invoice_number"):
+        meta_rows.append(
+            f'<tr class="correction-corrected-number"><{label_tag}>Poprawny numer faktury korygowanej</{label_tag}>'
+            f"<td>{_e(correction['corrected_invoice_number'])}</td></tr>"
+        )
+
+    meta_html = (
+        f'<table class="{table_class} correction-meta"><tbody>'
+        + "".join(meta_rows)
+        + "</tbody></table>"
+        if meta_rows
+        else ""
+    )
+
+    ref_rows: list[str] = []
+    for ref in correction.get("corrected_invoices") or []:
+        if ref.get("outside_ksef"):
+            ksef_cell = '<span class="corrected-ksef-status">Poza KSeF</span>'
+        else:
+            ksef_cell = (
+                '<span class="corrected-ksef-status">Nr KSeF: '
+                f'<span class="corrected-ksef-number">{_e(ref["ksef_number"])}</span></span>'
+            )
+        ref_rows.append(
+            '<tr class="corrected-invoice-row">'
+            f'<td class="corrected-invoice-date">{_e(format_date(ref["issue_date"]))}</td>'
+            f'<td class="corrected-invoice-number">{_e(ref["invoice_number"])}</td>'
+            f"<td>{ksef_cell}</td>"
+            "</tr>"
+        )
+
+    refs_html = (
+        '<table class="correction-invoices">'
+        "<thead><tr><th>Data wystawienia</th><th>Nr faktury korygowanej</th><th>KSeF</th></tr></thead>"
+        "<tbody>" + "".join(ref_rows) + "</tbody></table>"
+    )
+    return meta_html + refs_html

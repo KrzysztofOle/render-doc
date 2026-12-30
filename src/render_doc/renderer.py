@@ -29,6 +29,10 @@ from lxml import etree
 
 from render_doc.fragments import (
     COMPLEX_PAYMENT_CSS,
+    CORRECTION_CSS,
+    CORRECTION_LINES_NOTE,
+    CORRECTION_STATUS_HEADER,
+    CORRECTION_TITLE,
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
@@ -37,6 +41,8 @@ from render_doc.fragments import (
     TERMS_TITLE,
     annex_15_html,
     complex_payment_html,
+    correction_section_html,
+    correction_state_badge,
     footers_html,
     identifiers_html,
     is_simple_payment,
@@ -349,6 +355,98 @@ _OWN_BANK_ACCOUNT_TYPES = {
     "2": "Rachunek banku/SKOK do pobrania i przekazania należności",
     "3": "Rachunek własny banku/SKOK (gospodarka własna)",
 }
+
+_CORRECTION_KINDS = {
+    "1": "Korekta skutkująca w dacie ujęcia faktury pierwotnej",
+    "2": "Korekta skutkująca w dacie wystawienia faktury korygującej",
+    "3": "Korekta skutkująca w dacie innej",
+}
+
+
+def _parse_corrected_invoice(node: etree._Element) -> dict[str, object]:
+    """Parse one DaneFaKorygowanej entry in FA(3) XSD order."""
+    _children(
+        node,
+        {
+            "DataWystFaKorygowanej",
+            "NrFaKorygowanej",
+            "NrKSeF",
+            "NrKSeFFaKorygowanej",
+            "NrKSeFN",
+        },
+    )
+    fields = [
+        etree.QName(child).localname
+        for child in node
+        if isinstance(child.tag, str)
+    ]
+    if fields not in (
+        ["DataWystFaKorygowanej", "NrFaKorygowanej", "NrKSeF", "NrKSeFFaKorygowanej"],
+        ["DataWystFaKorygowanej", "NrFaKorygowanej", "NrKSeFN"],
+    ):
+        raise UnsupportedDocumentError(
+            "DaneFaKorygowanej wymaga DataWystFaKorygowanej, NrFaKorygowanej "
+            "oraz dokładnie jednej referencji KSeF (NrKSeF+NrKSeFFaKorygowanej lub NrKSeFN)."
+        )
+    issue_date = _fa3_date(node, "DataWystFaKorygowanej")
+    invoice_number = _leaf(node, "NrFaKorygowanej")
+    if "NrKSeFN" in fields:
+        if _leaf(node, "NrKSeFN") != "1":
+            raise UnsupportedDocumentError(
+                "Obsługiwana jest wyłącznie wartość 1 w polu NrKSeFN."
+            )
+        return {
+            "issue_date": issue_date,
+            "invoice_number": invoice_number,
+            "outside_ksef": True,
+            "ksef_number": "",
+        }
+    if _leaf(node, "NrKSeF") != "1":
+        raise UnsupportedDocumentError(
+            "Obsługiwana jest wyłącznie wartość 1 w polu NrKSeF."
+        )
+    ksef_number = _leaf(node, "NrKSeFFaKorygowanej")
+    if re.search(r"\s", ksef_number):
+        raise UnsupportedDocumentError(
+            "Pole NrKSeFFaKorygowanej nie może zawierać białych znaków."
+        )
+    return {
+        "issue_date": issue_date,
+        "invoice_number": invoice_number,
+        "outside_ksef": False,
+        "ksef_number": ksef_number,
+    }
+
+
+def _parse_correction(invoice: etree._Element) -> dict[str, object]:
+    """Parse FA(3) correction header fields for RodzajFaktury=KOR."""
+    corrected_nodes = _groups(invoice, "DaneFaKorygowanej", limit=50000)
+    if not corrected_nodes:
+        raise UnsupportedDocumentError(
+            "Faktura korygująca KOR wymaga co najmniej jednego elementu DaneFaKorygowanej."
+        )
+    reason = _optional(invoice, "PrzyczynaKorekty")
+    correction_kind = _optional(invoice, "TypKorekty")
+    correction_kind_label = ""
+    if correction_kind:
+        try:
+            correction_kind_label = _CORRECTION_KINDS[correction_kind]
+        except KeyError as exc:
+            raise UnsupportedDocumentError(
+                f"Nieobsługiwana wartość pola TypKorekty: {correction_kind}."
+            ) from exc
+    corrected_period = _optional(invoice, "OkresFaKorygowanej")
+    corrected_invoice_number = _optional(invoice, "NrFaKorygowany")
+    return {
+        "reason": reason,
+        "correction_kind": correction_kind,
+        "correction_kind_label": correction_kind_label,
+        "corrected_invoices": [
+            _parse_corrected_invoice(node) for node in corrected_nodes
+        ],
+        "corrected_period": corrected_period,
+        "corrected_invoice_number": corrected_invoice_number,
+    }
 
 
 def _integer(parent: etree._Element, name: str) -> str:
@@ -845,12 +943,34 @@ def _parse_invoice(
         "P_1M",
         "WZ",
         "WarunkiTransakcji",
+        "PrzyczynaKorekty",
+        "TypKorekty",
+        "DaneFaKorygowanej",
+        "OkresFaKorygowanej",
+        "NrFaKorygowany",
     }
     _children(invoice, allowed_invoice_fields)
-    if _text(invoice, "RodzajFaktury") != "VAT":
+    invoice_type = _text(invoice, "RodzajFaktury")
+    if invoice_type not in ("VAT", "KOR"):
         raise UnsupportedDocumentError(
-            "Obsługiwana jest wyłącznie podstawowa faktura VAT."
+            "Obsługiwana jest wyłącznie podstawowa faktura VAT lub korygująca KOR."
         )
+    correction_tags = (
+        "PrzyczynaKorekty",
+        "TypKorekty",
+        "DaneFaKorygowanej",
+        "OkresFaKorygowanej",
+        "NrFaKorygowany",
+    )
+    correction: dict[str, object] | None = None
+    if invoice_type == "KOR":
+        correction = _parse_correction(invoice)
+    else:
+        present_corr = [tag for tag in correction_tags if _present(invoice, tag)]
+        if present_corr:
+            raise UnsupportedDocumentError(
+                "Nieobsługiwane pola dla faktury VAT: " + ", ".join(present_corr) + "."
+            )
     currency = _currency_code(invoice, "KodWaluty")
 
     rows: list[dict[str, object]] = []
@@ -877,8 +997,20 @@ def _parse_invoice(
                 "P_12",
                 "P_12_Zal_15",
                 "KursWaluty",
+                "StanPrzed",
             },
         )
+        before_correction = False
+        if _present(row, "StanPrzed"):
+            if invoice_type != "KOR":
+                raise UnsupportedDocumentError(
+                    "Pole StanPrzed jest obsługiwane wyłącznie dla faktury korygującej KOR."
+                )
+            if _leaf(row, "StanPrzed") != "1":
+                raise UnsupportedDocumentError(
+                    "Obsługiwana jest wyłącznie wartość 1 w polu StanPrzed."
+                )
+            before_correction = True
         source_rate = _text(row, "P_12")
         if source_rate not in _VAT_RATES:
             raise UnsupportedDocumentError(
@@ -950,6 +1082,7 @@ def _parse_invoice(
                 "delivery_date": line_delivery_date,
                 "exchange_rate": line_exchange_rate,
                 "annex_15": annex_15,
+                "before_correction": before_correction,
             }
         )
     if not rows:
@@ -1027,6 +1160,8 @@ def _parse_invoice(
             }
         )
     data: dict[str, object] = {
+        "invoice_type": invoice_type,
+        "correction": correction,
         "number": _text(invoice, "P_2"),
         "issue_date": issue_date,
         "delivery_date": delivery_date,
@@ -1161,18 +1296,33 @@ def _classic_item_column_widths(
     has_line_vat: bool,
     has_line_date: bool,
     has_line_rate: bool,
+    has_before_correction: bool = False,
 ) -> tuple[int, ...] | None:
     """Return percentage column widths for classic items table when extra columns are active."""
     both_prices = has_unit_net and has_unit_gross
     both_values = has_net and has_gross
     has_extra_gn = both_prices or both_values
-    if not (has_discount or has_line_vat or has_line_date or has_line_rate or has_extra_gn):
+    if not (
+        has_discount
+        or has_line_vat
+        or has_line_date
+        or has_line_rate
+        or has_extra_gn
+        or has_before_correction
+    ):
         return None
-    if has_discount and not (has_line_date or has_line_rate or has_extra_gn):
+    if has_discount and not (
+        has_line_date or has_line_rate or has_extra_gn or has_before_correction
+    ):
         return (5, 20, 12, 13, 12, 8, 15, 15) if has_line_vat else (6, 27, 13, 15, 14, 9, 16)
-    if not (has_line_date or has_line_rate or has_extra_gn):
+    if not (has_line_date or has_line_rate or has_extra_gn or has_before_correction):
         return None
-    widths: list[int] = [5, 0, 10]
+    widths: list[int] = [5]
+    if has_before_correction:
+        widths.append(12)
+    name_idx = len(widths)
+    widths.append(0)
+    widths.append(10)
     if has_unit_net:
         widths.append(10 if has_extra_gn else 12)
     if has_unit_gross:
@@ -1190,7 +1340,7 @@ def _classic_item_column_widths(
         widths.append(10 if has_extra_gn else 11)
     if has_line_rate:
         widths.append(9 if has_extra_gn else 10)
-    widths[1] = max(12, 100 - sum(widths))
+    widths[name_idx] = max(12, 100 - sum(widths))
     return tuple(widths)
 
 
@@ -1203,6 +1353,9 @@ def _render_classic_html(
 ) -> str:
     """Render parsed invoice data with the compact accounting layout."""
     currency = str(data["currency"])
+    is_correction = data.get("invoice_type") == "KOR"
+    doc_label = "Faktura korygująca" if is_correction else "Faktura"
+    has_before_correction = any(row.get("before_correction") for row in rows)
     has_unit_net = any(row.get("unit_net") for row in rows)
     has_unit_gross = any(row.get("unit_gross") for row in rows)
     has_net = any(row.get("net") for row in rows)
@@ -1226,7 +1379,7 @@ def _render_classic_html(
     item_class = "items line-vat-items" if has_line_vat else "items"
     if has_discount:
         item_class += " discount-items"
-    if has_line_date or has_line_rate or has_extra_gn:
+    if has_line_date or has_line_rate or has_extra_gn or has_before_correction:
         item_class += " fx-items"
     extra_css = ""
     widths = _classic_item_column_widths(
@@ -1238,11 +1391,12 @@ def _render_classic_html(
         has_line_vat=has_line_vat,
         has_line_date=has_line_date,
         has_line_rate=has_line_rate,
+        has_before_correction=has_before_correction,
     )
     if widths is not None:
         selector = (
             ".items.fx-items"
-            if (has_line_date or has_line_rate or has_extra_gn)
+            if (has_line_date or has_line_rate or has_extra_gn or has_before_correction)
             else ".items.discount-items"
         )
         extra_css = "".join(
@@ -1261,14 +1415,31 @@ def _render_classic_html(
             "\n.annex-15 { display: inline-block; margin-top: 2px; padding: 0 4px; "
             "border: 1px solid #777; background: #f4f4f4; font-weight: bold; font-size: 10px; }"
         )
+    if is_correction:
+        extra_css += "\n" + CORRECTION_CSS
     discount_note_text = DISCOUNT_NOTE_GROSS if has_gross else DISCOUNT_NOTE
     discount_note = (
         f'<p style="font-size:11px">{discount_note_text}</p>' if has_discount else ""
     )
+    correction_note = (
+        f'<p class="correction-lines-note" style="font-size:11px">{CORRECTION_LINES_NOTE}</p>'
+        if has_before_correction
+        else ""
+    )
+    state_header = f"<th>{CORRECTION_STATUS_HEADER}</th>" if has_before_correction else ""
     line_html = "\n".join(
-        "<tr>"
-        f'<td class="number">{_e(str(row["number"]))}</td>'
-        f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
+        (
+            '<tr class="before-correction">'
+            if row.get("before_correction")
+            else ('<tr class="after-correction">' if has_before_correction else "<tr>")
+        )
+        + f'<td class="number">{_e(str(row["number"]))}</td>'
+        + (
+            f'<td class="correction-state">{correction_state_badge(row)}</td>'
+            if has_before_correction
+            else ""
+        )
+        + f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
         f'<td class="number">{_e(_format_pl_number(str(row["quantity"])))} {_e(str(row["unit"])) if row["unit"] else "—"}</td>'
         + (
             '<td class="number">'
@@ -1441,9 +1612,21 @@ def _render_classic_html(
         extra += (
             f"<section><h2>{FOOTER_TITLE}</h2>{footers_html(data['footers'])}</section>"
         )
+    correction_html = (
+        f'<section class="correction-section"><h2>{CORRECTION_TITLE}</h2>'
+        + correction_section_html(
+            data["correction"],
+            format_date=lambda d: str(d),
+            table_class="details",
+            label_tag="th",
+        )
+        + "</section>"
+        if is_correction and data.get("correction")
+        else ""
+    )
     return f"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Faktura {_e(data["number"])}</title><style>
+<title>{doc_label} {_e(data["number"])}</title><style>
 * {{ box-sizing: border-box; }} body {{ margin: 10px auto; padding: 0 10px; max-width: 650px; color: #202020; background: #fff; font: 14px Arial, Helvetica, sans-serif; line-height: 1.3; }}
 h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} p {{ margin: 3px 0; overflow-wrap: anywhere; }} section {{ margin: 8px 0; padding: 5px 0; }}
 .meta, .parties, .items, .vat, .details {{ width: 100%; border-collapse: collapse; table-layout: fixed; }} .meta th, .meta td, .parties td, .items th, .items td, .vat th, .vat td, .details th, .details td {{ border-bottom: 1px solid #c7c7c7; padding: 4px 5px; vertical-align: top; overflow-wrap: anywhere; }}
@@ -1451,10 +1634,10 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 .items.line-vat-items th:nth-child(2) {{ width: 23%; }} .items.line-vat-items th:nth-child(4) {{ width: 15%; }} .items.line-vat-items th:nth-child(6) {{ width: 15%; }} .items.line-vat-items th:nth-child(7) {{ width: 15%; }}
 .number {{ text-align: right; font-variant-numeric: tabular-nums; }} .vat th {{ border-top: 1px solid #777; text-align: left; background: #f4f4f4; }} .due {{ margin: 7px 0; padding: 7px 0; border-top: 2px solid #444; border-bottom: 2px solid #444; text-align: right; font-size: 17px; overflow-wrap: anywhere; }} .ksef {{ margin: 5px 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }}
 @page {{ size: A4; margin: 12mm; }} @media print {{ body {{ max-width: none; margin: 0; padding: 0; font-size: 10pt; }} section {{ break-inside: avoid; }} }}{extra_css}
-</style></head><body><h1>Faktura {_e(data["number"])}</h1>
-<table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}
+</style></head><body><h1>{doc_label} {_e(data["number"])}</h1>
+<table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}{correction_html}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
-<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
+<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th>{state_header}<th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}</section>
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table></section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{extra}</body></html>
 """
@@ -1512,6 +1695,9 @@ def render_fa3_html(
             template,
         )
     currency = str(data["currency"])
+    is_correction = data.get("invoice_type") == "KOR"
+    doc_label = "Faktura korygująca" if is_correction else "Faktura"
+    has_before_correction = any(row.get("before_correction") for row in rows)
     has_unit_net = any(row.get("unit_net") for row in rows)
     has_unit_gross = any(row.get("unit_gross") for row in rows)
     has_net = any(row.get("net") for row in rows)
@@ -1529,13 +1715,28 @@ def render_fa3_html(
     discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
     discount_note_text = DISCOUNT_NOTE_GROSS if has_gross else DISCOUNT_NOTE
     discount_note = f"<p>{discount_note_text}</p>" if has_discount else ""
+    correction_note = (
+        f'<p class="correction-lines-note">{CORRECTION_LINES_NOTE}</p>'
+        if has_before_correction
+        else ""
+    )
+    state_header = f"<th>{CORRECTION_STATUS_HEADER}</th>" if has_before_correction else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
     line_date_header = "<th>Data dostawy</th>" if has_line_date else ""
     line_rate_header = "<th>Kurs waluty</th>" if has_line_rate else ""
     line_html = "\n".join(
-        "<tr>"
-        f"<td>{_e(str(row['number']))}</td>"
-        f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
+        (
+            '<tr class="before-correction">'
+            if row.get("before_correction")
+            else ('<tr class="after-correction">' if has_before_correction else "<tr>")
+        )
+        + f"<td>{_e(str(row['number']))}</td>"
+        + (
+            f'<td class="correction-state">{correction_state_badge(row)}</td>'
+            if has_before_correction
+            else ""
+        )
+        + f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
         f"<td>{_e(str(row['quantity']))} {_e(str(row['unit'])) if row['unit'] else '—'}</td>"
         + (
             "<td>"
@@ -1669,6 +1870,20 @@ def render_fa3_html(
             "border: 1px solid #17324d; border-radius: 3px; background: #eef2f5; "
             "color: #17324d; font-weight: 600; }"
         )
+    if is_correction:
+        default_extra_css += "\n" + CORRECTION_CSS
+    correction_html = (
+        f'\n<section class="correction-section"><h2>{CORRECTION_TITLE}</h2>'
+        + correction_section_html(
+            data["correction"],
+            format_date=lambda d: str(d),
+            table_class="details",
+            label_tag="th",
+        )
+        + "</section>"
+        if is_correction and data.get("correction")
+        else ""
+    )
     ksef_number_html = (
         "\n<section><h2>Identyfikacja KSeF</h2><p><strong>Numer KSeF:</strong> "
         f"{_e(ksef_number)}</p></section>"
@@ -1736,7 +1951,7 @@ def render_fa3_html(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Faktura {_e(data["number"])}</title>
+<title>{doc_label} {_e(data["number"])}</title>
 <style>
 body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #20252b; margin: 2rem auto; max-width: 960px; padding: 0 1rem; }}
 h1, h2 {{ color: #17324d; }}
@@ -1752,12 +1967,12 @@ th {{ background: #eef2f5; }}
 </style>
 </head>
 <body>
-<header><h1>Faktura</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p>{split_payment_html}</header>{ksef_number_html}{payment_html}
+<header><h1>{doc_label}</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p>{split_payment_html}</header>{ksef_number_html}{correction_html}{payment_html}
 <div class="parties">
 <section><h2>Sprzedawca</h2><p>{_e(data["seller"])}{seller_prefix}<br>{seller_address}</p>{seller_extra}</section>
 <section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p>{buyer_extra}</section>
 </div>
-<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
+<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th>{state_header}<th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}</section>
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
 <section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div></section>{closing_html}
 </body>
