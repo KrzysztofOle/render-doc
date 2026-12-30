@@ -1,10 +1,24 @@
 {
   "version": 1,
   "project": "render-doc",
-  "updated": "2026-12-25",
+  "updated": "2026-12-30",
   "source": "README.md",
-  "next": "RENDER-FA3",
+  "next": "RENDER-DOC-FA3-FX-01",
   "tasks": [
+    {
+      "id": "RENDER-DOC-FA3-FX-01",
+      "title": "Obsługa faktur walutowych FA(3) i automatyczna kwalifikacja renderera",
+      "status": "PARTIAL",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "CP01 COMPLETE: macierz FX (12 scenariuszy: 11 PASS + 1 UNSUPPORTED_EXPECTED OSS), model i parser ISO 4217 / P_14_*W / KursWaluty / P_6A / KursUmowny+WalutaUmowna (ADR-036); pytest 266 PASS, 1 SKIP. Kolejny krok: CP02 (szablony default/classic/ksef i testy XML-HTML).",
+      "depends": [
+        "RENDER-FA3-OPTIONAL-FIELDS"
+      ],
+      "issue": "CP02 (szablony), CP03 (Validation Lab) i CP04 (kwalifikacja końcowa) w toku.",
+      "proposal": false,
+      "evidence": "docs/fx-fa3-coverage-matrix_PL.md"
+    },
     {
       "id": "RENDER-FA3",
       "title": "Weryfikacja HTML faktur FA(3)",
@@ -63,6 +77,14 @@
       "status": "PASS",
       "summary": "246 PASS, 1 SKIP offline; XSD dokumentu łącznego PASS; zrzuty trzech szablonów. Ruff: jedno wcześniejsze ISC004. Bez publikacji pakietu.",
       "evidence": "docs/release-0.5.0_PL.md"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-FX-01",
+      "status": "PARTIAL",
+      "summary": "CP01: macierz 12 scenariuszy FX (11 PASS, 1 UNSUPPORTED_EXPECTED OSS), model i parser FX/ADR-036 (KodWaluty ISO 4217, P_14_*W, KursWaluty, P_6A, KursUmowny/WalutaUmowna); pytest 266 PASS, 1 SKIP.",
+      "evidence": "docs/fx-fa3-coverage-matrix_PL.md"
     }
   ]
 }

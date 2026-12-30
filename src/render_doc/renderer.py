@@ -2,13 +2,14 @@
 
 Features (EN):
 - Parses XML without loading DTDs, entities, or network resources.
-- Renders a restricted PLN basic invoice profile.
-- Renders multiple rows, including exempt sales and supported payment details.
+- Renders a restricted basic VAT invoice profile (PLN and foreign currencies).
+- Preserves source exchange rates, line delivery dates, VAT in PLN and contractual rates.
 - Presents line discounts and identifiers, contacts, WZ, terms and footers.
 
 Funkcje (PL):
 - Parsuje XML bez wczytywania DTD, encji ani zasobów sieciowych.
-- Renderuje ograniczony profil faktury PLN, w tym sprzedaż zwolnioną i obsługiwane dane płatności.
+- Renderuje ograniczony profil podstawowej faktury VAT (PLN i waluty obce).
+- Zachowuje źródłowe kursy walut, daty dostawy pozycji, VAT w PLN i kursy umowne.
 - Prezentuje rabaty i identyfikatory pozycji, kontakty, WZ, warunki transakcji i stopki.
 
 File: src/render_doc/renderer.py
@@ -97,11 +98,36 @@ def _children(parent: etree._Element, allowed: set[str]) -> None:
         )
 
 
+# Official ISO 4217 currency codes from FA(3) v1-0E TKodWaluty.
+_ISO_4217_CURRENCIES = frozenset(
+    "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND "
+    "BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU "
+    "CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GGP "
+    "GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS IMP INR IQD IRR ISK "
+    "JEP JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL "
+    "LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN "
+    "NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR "
+    "SBD SCR SDG SEK SGD SHP SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND "
+    "TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VES VND VUV WST XAF "
+    "XAG XAU XBA XBB XBC XBD XCD XCG XDR XOF XPD XPF XPT XSU XUA XXX YER ZAR "
+    "ZMW ZWL".split()
+)
+
+
 def _decimal(parent: etree._Element, name: str) -> str:
-    value = _text(parent, name)
+    value = _leaf(parent, name)
     if not re.fullmatch(r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", value):
         raise UnsupportedDocumentError(
             f"Pole {name} nie ma formatu liczby dziesiętnej FA(3)."
+        )
+    return value
+
+
+def _currency_code(parent: etree._Element, name: str) -> str:
+    value = _leaf(parent, name)
+    if value not in _ISO_4217_CURRENCIES:
+        raise UnsupportedDocumentError(
+            f"Nieobsługiwany kod waluty w polu {name}: {value}."
         )
     return value
 
@@ -133,7 +159,7 @@ def _groups(
 
 
 def _fa3_date(parent: etree._Element, name: str) -> str:
-    value = _text(parent, name)
+    value = _leaf(parent, name)
     try:
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
             raise ValueError
@@ -222,8 +248,10 @@ def _additional_descriptions(
     return descriptions
 
 
-def _transaction_terms(invoice: etree._Element) -> list[tuple[str, list[str]]]:
-    """Collect P_1M, WZ numbers, contracts and orders in FA(3) order."""
+def _transaction_terms(
+    invoice: etree._Element,
+) -> tuple[list[tuple[str, list[str]]], dict[str, str] | None]:
+    """Collect P_1M, WZ numbers, contracts, orders and contractual FX rate in FA(3) order."""
     terms: list[tuple[str, list[str]]] = []
     if issue_place := _optional(invoice, "P_1M"):
         terms.append(("Miejsce wystawienia", [issue_place]))
@@ -237,8 +265,11 @@ def _transaction_terms(invoice: etree._Element) -> list[tuple[str, list[str]]]:
         terms.append(("Dokumenty WZ", warehouse))
     conditions = _groups(invoice, "WarunkiTransakcji", limit=1)
     if not conditions:
-        return terms
-    _children(conditions[0], {"Umowy", "Zamowienia"})
+        return terms, None
+    _children(
+        conditions[0],
+        {"Umowy", "Zamowienia", "KursUmowny", "WalutaUmowna"},
+    )
     for group, label, number_field, date_field in (
         ("Umowy", "Umowy", "NrUmowy", "DataUmowy"),
         ("Zamowienia", "Zamówienia", "NrZamowienia", "DataZamowienia"),
@@ -257,7 +288,19 @@ def _transaction_terms(invoice: etree._Element) -> list[tuple[str, list[str]]]:
             )
         if values:
             terms.append((label, values))
-    return terms
+    has_rate = _present(conditions[0], "KursUmowny")
+    has_currency = _present(conditions[0], "WalutaUmowna")
+    if has_rate != has_currency:
+        raise UnsupportedDocumentError(
+            "Pola KursUmowny i WalutaUmowna muszą występować razem."
+        )
+    contractual_rate: dict[str, str] | None = None
+    if has_rate:
+        contractual_rate = {
+            "rate": _decimal(conditions[0], "KursUmowny"),
+            "currency": _currency_code(conditions[0], "WalutaUmowna"),
+        }
+    return terms, contractual_rate
 
 
 def _footers(root: etree._Element) -> list[str]:
@@ -272,13 +315,13 @@ def _footers(root: etree._Element) -> list[str]:
 
 
 _VAT_RATES = {
-    "23": ("23%", "P_13_1", "P_14_1"),
-    "8": ("8%", "P_13_2", "P_14_2"),
-    "5": ("5%", "P_13_3", "P_14_3"),
-    "0 KR": ("0% (krajowa)", "P_13_6_1", None),
-    "0 WDT": ("0% (WDT)", "P_13_6_2", None),
-    "0 EX": ("0% (eksport)", "P_13_6_3", None),
-    "zw": ("zwolniona", "P_13_7", None),
+    "23": ("23%", "P_13_1", "P_14_1", "P_14_1W"),
+    "8": ("8%", "P_13_2", "P_14_2", "P_14_2W"),
+    "5": ("5%", "P_13_3", "P_14_3", "P_14_3W"),
+    "0 KR": ("0% (krajowa)", "P_13_6_1", None, None),
+    "0 WDT": ("0% (WDT)", "P_13_6_2", None, None),
+    "0 EX": ("0% (eksport)", "P_13_6_3", None, None),
+    "zw": ("zwolniona", "P_13_7", None, None),
 }
 
 _PAYMENT_FORMS = {
@@ -477,17 +520,17 @@ def _parse_invoice(
         raise UnsupportedDocumentError(
             "Obsługiwana jest wyłącznie podstawowa faktura VAT."
         )
-    currency = _text(invoice, "KodWaluty")
-    if currency != "PLN":
-        raise UnsupportedDocumentError("Obsługiwana jest wyłącznie waluta PLN.")
+    currency = _currency_code(invoice, "KodWaluty")
 
-    rows: list[dict[str, str]] = []
+    rows: list[dict[str, object]] = []
     observed_rates: set[str] = set()
+    exchange_rates: list[dict[str, str]] = []
     for row in invoice.findall(_qualified(invoice, "FaWiersz")):
         _children(
             row,
             {
                 "NrWierszaFa",
+                "P_6A",
                 "P_7",
                 "Indeks",
                 "GTIN",
@@ -499,6 +542,7 @@ def _parse_invoice(
                 "P_11",
                 "P_11Vat",
                 "P_12",
+                "KursWaluty",
             },
         )
         source_rate = _text(row, "P_12")
@@ -513,12 +557,26 @@ def _parse_invoice(
                 raise UnsupportedDocumentError(
                     "P_11Vat jest obsługiwane tylko dla stawek 23%, 8% i 5%."
                 )
-            if len(_one(row, "P_11Vat")):
-                raise UnsupportedDocumentError("P_11Vat musi być pojedynczą liczbą.")
             line_vat = _decimal(row, "P_11Vat")
+        line_number = _text(row, "NrWierszaFa")
+        line_delivery_date = (
+            _fa3_date(row, "P_6A") if _present(row, "P_6A") else ""
+        )
+        line_exchange_rate = (
+            _decimal(row, "KursWaluty") if _present(row, "KursWaluty") else ""
+        )
+        if line_exchange_rate or line_delivery_date:
+            exchange_rates.append(
+                {
+                    "scope": "line",
+                    "line_number": line_number,
+                    "exchange_rate": line_exchange_rate,
+                    "delivery_date": line_delivery_date,
+                }
+            )
         rows.append(
             {
-                "number": _text(row, "NrWierszaFa"),
+                "number": line_number,
                 "description": _text(row, "P_7"),
                 "unit": _text(row, "P_8A", required=False),
                 "quantity": _decimal(row, "P_8B"),
@@ -534,6 +592,8 @@ def _parse_invoice(
                 "discount": (
                     _decimal(row, "P_10") if _present(row, "P_10") else ""
                 ),
+                "delivery_date": line_delivery_date,
+                "exchange_rate": line_exchange_rate,
             }
         )
     if not rows:
@@ -547,7 +607,7 @@ def _parse_invoice(
     )
     exemption = _validate_annotations(invoice)
     additional_descriptions = _additional_descriptions(
-        invoice, {row["number"] for row in rows}
+        invoice, {str(row["number"]) for row in rows}
     )
     if exemption is not None:
         if "zw" not in observed_rates:
@@ -555,9 +615,18 @@ def _parse_invoice(
         additional_descriptions.insert(0, exemption)
     payment_due_date, payment_form, bank_account = _payment_data(invoice)
     summary: list[dict[str, str | None]] = []
-    for code, (label, net_field, tax_field) in _VAT_RATES.items():
-        has_net = bool(invoice.findall(_qualified(invoice, net_field)))
-        has_tax = bool(tax_field and invoice.findall(_qualified(invoice, tax_field)))
+    for code, (label, net_field, tax_field, tax_pln_field) in _VAT_RATES.items():
+        has_net = _present(invoice, net_field)
+        has_tax = bool(tax_field and _present(invoice, tax_field))
+        has_tax_pln = bool(tax_pln_field and _present(invoice, tax_pln_field))
+        if has_tax_pln and currency == "PLN":
+            raise UnsupportedDocumentError(
+                f"Pole {tax_pln_field} nie jest obsługiwane dla waluty PLN."
+            )
+        if has_tax_pln and not (has_net and has_tax):
+            raise UnsupportedDocumentError(
+                f"Pole {tax_pln_field} wymaga obecności {net_field} i {tax_field}."
+            )
         if (has_net != has_tax) and tax_field:
             raise UnsupportedDocumentError(
                 f"Niepełne podsumowanie VAT dla stawki {label}: wymagane pola "
@@ -576,8 +645,20 @@ def _parse_invoice(
                     "vat": _decimal(invoice, tax_field)
                     if tax_field and has_tax
                     else None,
+                    "vat_pln": _decimal(invoice, tax_pln_field)
+                    if tax_pln_field and has_tax_pln
+                    else None,
                 }
             )
+    terms, contractual_rate = _transaction_terms(invoice)
+    if contractual_rate is not None:
+        exchange_rates.append(
+            {
+                "scope": "contractual",
+                "exchange_rate": contractual_rate["rate"],
+                "currency": contractual_rate["currency"],
+            }
+        )
     data: dict[str, object] = {
         "number": _text(invoice, "P_2"),
         "issue_date": issue_date,
@@ -593,7 +674,9 @@ def _parse_invoice(
         "bank_account": bank_account,
         "seller_extra": seller_extra,
         "buyer_extra": buyer_extra,
-        "terms": _transaction_terms(invoice),
+        "terms": terms,
+        "contractual_rate": contractual_rate,
+        "exchange_rates": exchange_rates,
         "footers": _footers(root),
     }
     return data, rows, summary, additional_descriptions
