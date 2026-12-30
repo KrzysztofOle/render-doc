@@ -184,31 +184,41 @@ def test_excise_distinguishes_absent_vs_explicit_zero(template: str) -> None:
     "rows_xml,refund_xml",
     [
         (
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
-            "<KwotaAkcyzy>10,00</KwotaAkcyzy></FaWiersz>",
+            (
+                "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
+                "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
+                "<KwotaAkcyzy>10,00</KwotaAkcyzy></FaWiersz>"
+            ),
             "",
         ),
         (
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
-            "<KwotaAkcyzy></KwotaAkcyzy></FaWiersz>",
+            (
+                "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
+                "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
+                "<KwotaAkcyzy></KwotaAkcyzy></FaWiersz>"
+            ),
             "",
         ),
         (
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
-            "<KwotaAkcyzy>1.00</KwotaAkcyzy><KwotaAkcyzy>2.00</KwotaAkcyzy></FaWiersz>",
+            (
+                "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
+                "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
+                "<KwotaAkcyzy>1.00</KwotaAkcyzy><KwotaAkcyzy>2.00</KwotaAkcyzy></FaWiersz>"
+            ),
             "",
         ),
         (
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12></FaWiersz>",
+            (
+                "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
+                "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12></FaWiersz>"
+            ),
             "<ZwrotAkcyzy>2</ZwrotAkcyzy>",
         ),
         (
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12></FaWiersz>",
+            (
+                "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B>"
+                "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12></FaWiersz>"
+            ),
             "<ZwrotAkcyzy>1</ZwrotAkcyzy><ZwrotAkcyzy>1</ZwrotAkcyzy>",
         ),
     ],

@@ -20,26 +20,27 @@ from html import unescape
 
 import pytest
 
-from render_doc import UnsupportedDocumentError, render_fa3_html as render_invoice_html
+from render_doc import UnsupportedDocumentError
+from render_doc import render_fa3_html as render_invoice_html
 
 NS = "http://crd.gov.pl/wzor/2025/06/25/13775/"
 TEMPLATES = ("default", "classic", "ksef")
 
 
 def _normalize_text(html: str) -> str:
-    text = re.sub(r"<style[^>]*>.*?</style>", " ", html, flags=re.S | re.I)
-    text = re.sub(r"<script[^>]*>.*?</script>", " ", text, flags=re.S | re.I)
+    text = re.sub(r"<style[^>]*>.*?</style>", " ", html, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"<script[^>]*>.*?</script>", " ", text, flags=re.DOTALL | re.IGNORECASE)
     text = re.sub(r"<[^>]+>", " ", text)
     return re.sub(r"\s+", " ", unescape(text)).strip()
 
 
 def _section_text(html: str, template: str, heading: str) -> str:
     if template == "default":
-        m = re.search(rf"<section><h2>{heading}</h2>(.*?)</section>", html, flags=re.S)
+        m = re.search(rf"<section><h2>{heading}</h2>(.*?)</section>", html, flags=re.DOTALL)
     elif template == "classic":
-        m = re.search(rf"<td><h2>{heading}</h2>(.*?)</td>", html, flags=re.S)
+        m = re.search(rf"<td><h2>{heading}</h2>(.*?)</td>", html, flags=re.DOTALL)
     else:
-        m = re.search(rf'<div class="party-card"><h2>{heading}</h2>(.*?)</div>', html, flags=re.S)
+        m = re.search(rf'<div class="party-card"><h2>{heading}</h2>(.*?)</div>', html, flags=re.DOTALL)
     assert m is not None, f"Missing '{heading}' section in template={template}"
     return _normalize_text(m.group(1))
 

@@ -85,7 +85,7 @@ def _build_xml(
     {rows_xml}
   </Fa>
 </Faktura>
-""".encode("utf-8")
+""".encode()
 
 
 @pytest.mark.parametrize(

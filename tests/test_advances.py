@@ -370,19 +370,25 @@ def test_zal_rejects_unsupported_order_line_fields(tag: str, value: str) -> None
         ),
         (
             "ROZ",
-            "<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN><NrFaZaliczkowej>FA/ZAL/1</NrFaZaliczkowej></FakturaZaliczkowa>"
-            "<Rozliczenie><DoZaplaty>100.00</DoZaplaty></Rozliczenie>",
+            (
+                "<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN><NrFaZaliczkowej>FA/ZAL/1</NrFaZaliczkowej></FakturaZaliczkowa>"
+                "<Rozliczenie><DoZaplaty>100.00</DoZaplaty></Rozliczenie>"
+            ),
         ),
         (
             "ROZ",
-            "<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN><NrFaZaliczkowej>FA/ZAL/2</NrFaZaliczkowej></FakturaZaliczkowa>"
-            "<Rozliczenie><DoRozliczenia>20.00</DoRozliczenia></Rozliczenie>",
+            (
+                "<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN><NrFaZaliczkowej>FA/ZAL/2</NrFaZaliczkowej></FakturaZaliczkowa>"
+                "<Rozliczenie><DoRozliczenia>20.00</DoRozliczenia></Rozliczenie>"
+            ),
         ),
         (
             "KOR",
-            "<PrzyczynaKorekty>Korekta testowa</PrzyczynaKorekty>"
-            "<DaneFaKorygowanej><DataWystFaKorygowanej>2026-12-01</DataWystFaKorygowanej>"
-            "<NrFaKorygowanej>FA/1</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>",
+            (
+                "<PrzyczynaKorekty>Korekta testowa</PrzyczynaKorekty>"
+                "<DaneFaKorygowanej><DataWystFaKorygowanej>2026-12-01</DataWystFaKorygowanej>"
+                "<NrFaKorygowanej>FA/1</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>"
+            ),
         ),
     ],
 )

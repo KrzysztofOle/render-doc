@@ -773,8 +773,10 @@ def test_rendering_does_not_open_network_connections(
         ("<FormaPlatnosci>6</FormaPlatnosci>", True, False),
         ("<RachunekBankowy><NrRB>1234567890</NrRB></RachunekBankowy>", False, True),
         (
-            "<FormaPlatnosci>6</FormaPlatnosci>"
-            "<RachunekBankowy><NrRB>1234567890</NrRB></RachunekBankowy>",
+            (
+                "<FormaPlatnosci>6</FormaPlatnosci>"
+                "<RachunekBankowy><NrRB>1234567890</NrRB></RachunekBankowy>"
+            ),
             True,
             True,
         ),

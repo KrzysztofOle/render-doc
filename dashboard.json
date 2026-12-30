@@ -6,6 +6,20 @@
   "next": null,
   "tasks": [
     {
+      "id": "RENDER-DOC-RELEASE-06-01",
+      "title": "Przygotowanie wydania render-doc 0.6.0 (bez tagu, Release i zmiany pinned)",
+      "status": "PARTIAL",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "Wersja podbita do 0.6.0 (pyproject.toml, __init__.py, README.md, docs/release-0.6.0_PL.md) bez zmiany publicznego API; naprawiono wszystkie 28 błędów domyślnego Ruff 0.17.8 w testach (All checks passed!, bez wyłączania reguł); pytest 606 PASS/1 SKIP; build wheel (54372 B) i sdist (112951 B) oraz instalacja w czystym venv + import + render FA(3) PASS. Równoległa walidacja 3 wersji (dev / pinned 0.5.0 / candidate 0.6.0) w Validation Lab jest BLOCKED przez obecną architekturę 2 trybów (dev, pinned); pinned 0.5.0 i domyślny tryb bez zmian.",
+      "depends": [
+        "RENDER-DOC-FA3-EXCISE-01"
+      ],
+      "issue": "Validation Lab obsługuje tylko tryby dev i pinned (brak trzeciego trybu candidate). Bez tagu, GitHub Release i publikacji na PyPI.",
+      "proposal": false,
+      "evidence": "docs/release-0.6.0_PL.md"
+    },
+    {
       "id": "RENDER-DOC-FA3-EXCISE-01",
       "title": "Obsługa KwotaAkcyzy i ZwrotAkcyzy=1 w fakturach FA(3) (100% pokrycia 74/74)",
       "status": "PASS",
@@ -347,6 +361,14 @@
       "status": "PASS",
       "summary": "COMPLETE: dodano obsługę FaWiersz/KwotaAkcyzy i Fa/ZwrotAkcyzy=1 we wszystkich 3 szablonach default/classic/ksef bez podwójnego doliczania i bez przeliczania waluty. pytest 589 PASS, 1 SKIP; Ruff PASS na zmienionych plikach. Kwalifikacja MCP RENDERER-REGRESS-20261230-200353-946248: dev 74/74 (100,0%) per szablon, 222/222 PASS, 0 UNSUPPORTED_EXPECTED, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 339/339 semantycznych PASS (annotations 57/57), 3 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-195421-2B3262; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
       "evidence": "tests/test_excise.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-RELEASE-06-01",
+      "status": "PARTIAL",
+      "summary": "PARTIAL: przygotowano wersję 0.6.0 (bez zmiany publicznego API, tagu, Release i PyPI); naprawiono 28 błędów domyślnego Ruff 0.17.8 w tests/ (All checks passed!); pytest 606 PASS, 1 SKIP; build wheel (SHA-256 a1584643...) i sdist (SHA-256 d152320b...) oraz instalacja w czystym venv + render FA(3) PASS. Równoległy przebieg 3 trybów dev/pinned/candidate w Validation Lab BLOCKED przez 2-trybową architekturę (dev, pinned); pinned 0.5.0 bez zmian.",
+      "evidence": "docs/release-0.6.0_PL.md"
     }
   ]
 }

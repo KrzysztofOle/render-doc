@@ -8,6 +8,16 @@ Samodzielny pakiet Python do lokalnego renderowania ograniczonego profilu
 podstawowej faktury KSeF FA(3) do kompletnego HTML. Renderowanie działa
 offline i nie wymaga KSeF_2 ani Comarch ERP Optima.
 
+## Kandydat 0.6.0
+
+Rozszerza profil FA(3) o faktury walutowe (`EUR`/`USD`/ISO 4217, `P_14_*W`, `KursWaluty`,
+`P_6A`, `KursUmowny`), MPP (`P_18A`) i załącznik nr 15 (`P_12_Zal_15`), złożone płatności,
+ceny i wartości brutto (`P_9B`/`P_11A`), identyfikatory kontrahentów UE/pozaunijnych,
+faktury korygujące (`KOR`), zaliczkowe i rozliczeniowe (`ZAL`/`ROZ` z fail-closed dla
+12 nieparsowanych pól `ZamowienieWiersz`), stawki historyczne i specjalne (`22`/`7`/`4`/`3`,
+`oo`, `np I`, `np II`, `P_18=1`), procedury OSS i marży oraz akcyzę (`KwotaAkcyzy`,
+`ZwrotAkcyzy=1`). Publiczne API bez zmian. [Opis wydania 0.6.0](docs/release-0.6.0_PL.md).
+
 ## Kandydat 0.5.0
 
 Dodaje prezentację `P_10`, `Indeks`/`GTIN`/`PKWiU`, kontaktów i adresu korespondencyjnego stron,

@@ -27,8 +27,8 @@ TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from test_mpp_parser import _build_mpp_xml  # noqa: E402
-from test_source_html_consistency import (  # noqa: E402
+from test_mpp_parser import _build_mpp_xml
+from test_source_html_consistency import (
     _class_nodes,
     _parse_html,
     assert_supported_source_matches_ksef_html,
