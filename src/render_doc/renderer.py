@@ -38,6 +38,7 @@ from render_doc.fragments import (
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
+    REVERSE_CHARGE_LABEL,
     SETTLEMENT_LINES_NOTE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
@@ -188,12 +189,12 @@ _EXEMPTION_BASES = {
 
 def _validate_annotations(
     invoice: etree._Element,
-) -> tuple[dict[str, str] | None, bool]:
+) -> tuple[dict[str, str] | None, bool, bool]:
     annotations = invoice.findall(_qualified(invoice, "Adnotacje"))
     if len(annotations) > 1:
         raise UnsupportedDocumentError("Pole Adnotacje występuje wielokrotnie.")
     if not annotations:
-        return None, False
+        return None, False, False
     node = annotations[0]
     _children(
         node,
@@ -208,11 +209,17 @@ def _validate_annotations(
             "PMarzy",
         },
     )
-    for field in ("P_16", "P_17", "P_18", "P_23"):
+    for field in ("P_16", "P_17", "P_23"):
         if _text(node, field) != "2":
             raise UnsupportedDocumentError(
                 f"Obsługiwana jest wyłącznie nieaktywna wartość 2 w polu {field}."
             )
+    reverse_charge_value = _leaf(node, "P_18")
+    if reverse_charge_value not in ("1", "2"):
+        raise UnsupportedDocumentError(
+            "Obsługiwana jest wyłącznie wartość 1 lub 2 w polu P_18."
+        )
+    reverse_charge = reverse_charge_value == "1"
     split_payment_value = _leaf(node, "P_18A")
     if split_payment_value not in ("1", "2"):
         raise UnsupportedDocumentError(
@@ -231,7 +238,7 @@ def _validate_annotations(
     fields = [child for child in exemption if isinstance(child.tag, str)]
     names = [etree.QName(child).localname for child in fields]
     if names == ["P_19N"] and _text(exemption, "P_19N") == "1":
-        return None, split_payment
+        return None, split_payment, reverse_charge
     if (
         len(names) != 2
         or names[0] != "P_19"
@@ -243,7 +250,7 @@ def _validate_annotations(
     basis = fields[1].text or ""
     if not basis.strip():
         raise UnsupportedDocumentError(f"Pole {names[1]} jest puste.")
-    return {"key": _EXEMPTION_BASES[names[1]], "value": basis}, split_payment
+    return {"key": _EXEMPTION_BASES[names[1]], "value": basis}, split_payment, reverse_charge
 
 
 def _additional_descriptions(
@@ -332,13 +339,46 @@ def _footers(root: etree._Element) -> list[str]:
 
 _VAT_RATES = {
     "23": ("23%", "P_13_1", "P_14_1", "P_14_1W"),
+    "22": ("22%", "P_13_1", "P_14_1", "P_14_1W"),
     "8": ("8%", "P_13_2", "P_14_2", "P_14_2W"),
+    "7": ("7%", "P_13_2", "P_14_2", "P_14_2W"),
     "5": ("5%", "P_13_3", "P_14_3", "P_14_3W"),
+    "4": ("4%", "P_13_4", "P_14_4", "P_14_4W"),
+    "3": ("3%", "P_13_4", "P_14_4", "P_14_4W"),
     "0 KR": ("0% (krajowa)", "P_13_6_1", None, None),
     "0 WDT": ("0% (WDT)", "P_13_6_2", None, None),
     "0 EX": ("0% (eksport)", "P_13_6_3", None, None),
     "zw": ("zwolniona", "P_13_7", None, None),
+    "np I": ("nie podlega (np I)", "P_13_8", None, None),
+    "np II": ("nie podlega (np II)", "P_13_9", None, None),
+    "oo": ("odwrotne obciążenie (oo)", "P_13_10", None, None),
 }
+
+# Percentage rates that allow per-line P_11Vat (excludes 0%, zw, np I, np II, oo).
+_TAXABLE_PERCENT_RATES = frozenset({"23", "22", "8", "7", "5", "4", "3"})
+
+# Canonical FA(3) summary bands; shared bands (23/22, 8/7, 4/3) map to one P_13_* row.
+_SUMMARY_BANDS: tuple[tuple[tuple[str, ...], str, str | None, str | None], ...] = (
+    (("23", "22"), "P_13_1", "P_14_1", "P_14_1W"),
+    (("8", "7"), "P_13_2", "P_14_2", "P_14_2W"),
+    (("5",), "P_13_3", "P_14_3", "P_14_3W"),
+    (("4", "3"), "P_13_4", "P_14_4", "P_14_4W"),
+    (("0 KR",), "P_13_6_1", None, None),
+    (("0 WDT",), "P_13_6_2", None, None),
+    (("0 EX",), "P_13_6_3", None, None),
+    (("zw",), "P_13_7", None, None),
+    (("np I",), "P_13_8", None, None),
+    (("np II",), "P_13_9", None, None),
+    (("oo",), "P_13_10", None, None),
+)
+
+
+def _summary_band_label(codes: tuple[str, ...], observed_rates: set[str]) -> str:
+    """Return display label for one FA(3) summary band based on observed line rates."""
+    matched = [code for code in codes if code in observed_rates]
+    if not matched:
+        return _VAT_RATES[codes[0]][0]
+    return " / ".join(_VAT_RATES[code][0] for code in matched)
 
 _PAYMENT_FORMS = {
     "1": "Gotówka",
@@ -1222,9 +1262,9 @@ def _parse_invoice(
             annex_15 = True
         line_vat = ""
         if row.findall(_qualified(row, "P_11Vat")):
-            if source_rate not in {"23", "8", "5"}:
+            if source_rate not in _TAXABLE_PERCENT_RATES:
                 raise UnsupportedDocumentError(
-                    "P_11Vat jest obsługiwane tylko dla stawek 23%, 8% i 5%."
+                    "P_11Vat jest obsługiwane tylko dla stawek procentowych 23%, 22%, 8%, 7%, 5%, 4% i 3%."
                 )
             line_vat = _decimal(row, "P_11Vat")
         line_number = _text(row, "NrWierszaFa")
@@ -1290,7 +1330,7 @@ def _parse_invoice(
     delivery_date = (
         _fa3_date(invoice, "P_6") if invoice.findall(_qualified(invoice, "P_6")) else ""
     )
-    exemption, split_payment = _validate_annotations(invoice)
+    exemption, split_payment, reverse_charge = _validate_annotations(invoice)
     additional_descriptions = _additional_descriptions(
         invoice, {str(row["number"]) for row in rows}
     )
@@ -1311,7 +1351,8 @@ def _parse_invoice(
         else ""
     )
     summary: list[dict[str, str | None]] = []
-    for code, (label, net_field, tax_field, tax_pln_field) in _VAT_RATES.items():
+    for codes, net_field, tax_field, tax_pln_field in _SUMMARY_BANDS:
+        label = _summary_band_label(codes, observed_rates)
         has_net = _present(invoice, net_field)
         has_tax = bool(tax_field and _present(invoice, tax_field))
         has_tax_pln = bool(tax_pln_field and _present(invoice, tax_pln_field))
@@ -1328,7 +1369,7 @@ def _parse_invoice(
                 f"Niepełne podsumowanie VAT dla stawki {label}: wymagane pola "
                 f"{net_field} i {tax_field}."
             )
-        if code in observed_rates and not has_net:
+        if any(code in observed_rates for code in codes) and not has_net:
             required = f"{net_field} i {tax_field}" if tax_field else net_field
             raise UnsupportedDocumentError(
                 f"Brak wymaganych pól sumarycznych dla stawki {label}: {required}."
@@ -1381,6 +1422,7 @@ def _parse_invoice(
         "contractual_rate": contractual_rate,
         "exchange_rates": exchange_rates,
         "split_payment": split_payment,
+        "reverse_charge": reverse_charge,
         "footers": _footers(root),
     }
     return data, rows, summary, additional_descriptions
@@ -1568,6 +1610,7 @@ def _render_classic_html(
     has_line_rate = any(row.get("exchange_rate") for row in rows)
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_split_payment = bool(data.get("split_payment"))
+    has_reverse_charge = bool(data.get("reverse_charge"))
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
     unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
     unit_gross_header = "<th>Cena brutto</th>" if has_unit_gross else ""
@@ -1607,9 +1650,9 @@ def _render_classic_html(
         )
         if len(widths) >= 8:
             extra_css += f"\n{selector} {{ font-size: 10px; }}"
-    if has_split_payment:
+    if has_split_payment or has_reverse_charge:
         extra_css += (
-            "\n.split-payment { margin: 5px 0; padding: 4px 7px; "
+            "\n.split-payment, .reverse-charge { margin: 5px 0; padding: 4px 7px; "
             "border-left: 3px solid #444; background: #f4f4f4; font-size: 12px; }"
         )
     if has_annex_15:
@@ -1792,6 +1835,10 @@ def _render_classic_html(
         f'<p class="split-payment"><strong>{SPLIT_PAYMENT_LABEL}</strong></p>'
         if has_split_payment
         else ""
+    ) + (
+        f'<p class="reverse-charge"><strong>{REVERSE_CHARGE_LABEL}</strong></p>'
+        if has_reverse_charge
+        else ""
     )
     descriptions = "".join(
         f"<tr><th>{_e(item['key'])}</th><td>{_e(item['value'])}</td></tr>"
@@ -1959,6 +2006,7 @@ def render_fa3_html(
     has_line_rate = any(row.get("exchange_rate") for row in rows)
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_split_payment = bool(data.get("split_payment"))
+    has_reverse_charge = bool(data.get("reverse_charge"))
     unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
     unit_gross_header = "<th>Cena brutto</th>" if has_unit_gross else ""
     net_header = "<th>Wartość netto</th>" if has_net else ""
@@ -2107,11 +2155,15 @@ def render_fa3_html(
         f'<p class="split-payment"><strong>{SPLIT_PAYMENT_LABEL}</strong></p>'
         if has_split_payment
         else ""
+    ) + (
+        f'<p class="reverse-charge"><strong>{REVERSE_CHARGE_LABEL}</strong></p>'
+        if has_reverse_charge
+        else ""
     )
     default_extra_css = ""
-    if has_split_payment:
+    if has_split_payment or has_reverse_charge:
         default_extra_css += (
-            "\n.split-payment { display: inline-block; margin: .5rem 0 0; "
+            "\n.split-payment, .reverse-charge { display: inline-block; margin: .5rem .5rem 0 0; "
             "padding: .25rem .6rem; border: 1px solid #17324d; "
             "border-radius: .25rem; background: #eef2f5; color: #17324d; }"
         )

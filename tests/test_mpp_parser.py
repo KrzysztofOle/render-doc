@@ -267,7 +267,7 @@ def test_parse_mpp_with_foreign_currency_eur() -> None:
         # Other unsupported annotations must remain strictly rejected
         {"p_16": "1"},
         {"p_17": "1"},
-        {"p_18": "1"},
+        {"p_18": "3"},
         {"p_23": "1"},
     ],
 )

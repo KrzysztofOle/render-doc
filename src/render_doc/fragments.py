@@ -36,6 +36,7 @@ CORRECTION_LINES_NOTE = (
     "Kwoty w podsumowaniu pochodzą bezpośrednio z XML faktury korygującej."
 )
 SPLIT_PAYMENT_LABEL = "Mechanizm podzielonej płatności"
+REVERSE_CHARGE_LABEL = "Odwrotne obciążenie"
 ANNEX_15_LABEL = "Załącznik nr 15"
 
 

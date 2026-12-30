@@ -28,6 +28,7 @@ from render_doc.fragments import (
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
+    REVERSE_CHARGE_LABEL,
     SETTLEMENT_LINES_NOTE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
@@ -392,6 +393,7 @@ def render_ksef_template(
         + "</div></section>"
     )
     has_split_payment = bool(data.get("split_payment"))
+    has_reverse_charge = bool(data.get("reverse_charge"))
     details = (
         '<section class="section"><h2 class="section-title">Szczegóły faktury</h2>'
         '<div class="details">'
@@ -407,8 +409,18 @@ def render_ksef_template(
         )
         + (
             '<div><span class="detail-label">Adnotacje</span>'
-            f'<span class="detail-value split-payment">{SPLIT_PAYMENT_LABEL}</span></div>'
-            if has_split_payment
+            + (
+                f'<span class="detail-value split-payment">{SPLIT_PAYMENT_LABEL}</span>'
+                if has_split_payment
+                else ""
+            )
+            + (
+                f'<span class="detail-value reverse-charge">{REVERSE_CHARGE_LABEL}</span>'
+                if has_reverse_charge
+                else ""
+            )
+            + "</div>"
+            if has_split_payment or has_reverse_charge
             else ""
         )
         + "</div></section>"
@@ -656,7 +668,7 @@ def render_ksef_template(
         f"<tbody>{vat_rows}</tbody></table></div>"
         '<p class="footnote" style="font-size:9px">'
         "* Brutto według stawki obliczono informacyjnie z wartości netto i VAT z XML; "
-        f"dla stawek 0% i zw jest równe netto. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}"
+        f"dla stawek 0%, zw, nie podlega i odwrotne obciążenie jest równe netto. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}"
         "</p>"
         '<div class="amount-due"><span>Kwota należności ogółem:</span>'
         f"<strong>{_e(_pl_decimal(str(data['gross'])))} {currency}</strong></div>"

@@ -680,7 +680,7 @@ def test_multiple_rows_preserve_xml_order_and_source_numbers(
 
 def test_unsupported_rate_is_rejected(invoice_xml: bytes) -> None:
     with pytest.raises(UnsupportedDocumentError, match="Nieobsługiwana stawka VAT"):
-        render_fa3_html(invoice_xml.replace(b"<P_12>23</P_12>", b"<P_12>7</P_12>"))
+        render_fa3_html(invoice_xml.replace(b"<P_12>23</P_12>", b"<P_12>99</P_12>"))
 
 
 def test_exempt_rate_requires_p13_7_summary(invoice_xml: bytes) -> None:
