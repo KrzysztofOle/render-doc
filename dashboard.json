@@ -6,6 +6,20 @@
   "next": null,
   "tasks": [
     {
+      "id": "RENDER-DOC-FA3-ADVANCES-01",
+      "title": "Obsługa faktur zaliczkowych i rozliczeniowych FA(3) typu ZAL i ROZ",
+      "status": "PASS",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "COMPLETE: obsługa RodzajFaktury=ZAL/ROZ we wszystkich 3 szablonach default/classic/ksef (ZaliczkaCzesciowa z P_6Z/P_15Z/KursWalutyZW, FakturaZaliczkowa KSeF i Poza KSeF, Zamowienie/ZamowienieWiersz w tym bez FaWiersz, Rozliczenie z Obciazenia/Odliczenia/DoZaplaty/DoRozliczenia); testy test_advances.py (509 PASS, 1 SKIP, Ruff PASS na zmienionych plikach); pełna kwalifikacja Validation Lab MCP RENDERER-REGRESS-20261230-190944-D17D2C (74 dok., 444 próby): dev 62/74 (83,78%) dla każdego szablonu (186/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 303/303 kontroli semantycznych PASS w tym advances 6/6, 6 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-174452-1FDFDF); pinned 0.5.0 bez zmian (39/74 = 52,70%). Bez publikacji pakietu.",
+      "depends": [
+        "RENDER-DOC-FA3-CORRECTIONS-01"
+      ],
+      "issue": "Poza zakresem: KOR_ZAL/KOR_ROZ/UPR, Podmiot1K/Podmiot2K, historyczne/specjalne stawki VAT, OSS, KwotaAkcyzy. KB-Central PENDING.",
+      "proposal": false,
+      "evidence": "tests/test_advances.py"
+    },
+    {
       "id": "RENDER-DOC-FA3-CORRECTIONS-01",
       "title": "Obsługa faktur korygujących FA(3) typu KOR (DaneFaKorygowanej, PrzyczynaKorekty, TypKorekty, StanPrzed)",
       "status": "PASS",
@@ -259,6 +273,14 @@
       "status": "PASS",
       "summary": "COMPLETE: dodano obsługę RodzajFaktury=KOR (DaneFaKorygowanej KSeF i Poza KSeF, PrzyczynaKorekty, TypKorekty, OkresFaKorygowanej, NrFaKorygowany, FaWiersz/StanPrzed=1) we wszystkich 3 szablonach default/classic/ksef. pytest 489 PASS, 1 SKIP; Ruff PASS na zmienionych plikach. Kwalifikacja MCP RENDERER-REGRESS-20261230-174452-1FDFDF: dev 60/74 (81,08%) per szablon, 180/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 6 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-172845-F63570; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
       "evidence": "tests/test_corrections.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-ADVANCES-01",
+      "status": "PASS",
+      "summary": "COMPLETE: dodano obsługę RodzajFaktury=ZAL/ROZ (ZaliczkaCzesciowa, FakturaZaliczkowa KSeF i Poza KSeF, Zamowienie/ZamowienieWiersz w tym bez FaWiersz, Rozliczenie z Obciazenia/Odliczenia/DoZaplaty/DoRozliczenia) we wszystkich 3 szablonach default/classic/ksef. pytest 509 PASS, 1 SKIP; Ruff PASS na zmienionych plikach. Kwalifikacja MCP RENDERER-REGRESS-20261230-190944-D17D2C: dev 62/74 (83,78%) per szablon, 186/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 6 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-174452-1FDFDF; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
+      "evidence": "tests/test_advances.py"
     }
   ]
 }
