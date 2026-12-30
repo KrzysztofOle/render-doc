@@ -59,6 +59,26 @@ def terms_rows_html(terms: list, label_tag: str = "td") -> str:
     )
 
 
+def terms_with_contractual_rate(
+    terms: list[tuple[str, list[str]]],
+    contractual_rate: dict[str, str] | None,
+    *,
+    format_rate=None,
+) -> list[tuple[str, list[str]]]:
+    """Return terms rows with optional WarunkiTransakcji contractual rate appended."""
+    if not contractual_rate:
+        return terms
+    rate_text = (
+        format_rate(contractual_rate["rate"])
+        if format_rate is not None
+        else contractual_rate["rate"]
+    )
+    return [
+        *terms,
+        ("Kurs umowny", [f"{rate_text} ({contractual_rate['currency']})"]),
+    ]
+
+
 def footers_html(footers: list) -> str:
     """Render each footer text as its own paragraph."""
     return "".join(

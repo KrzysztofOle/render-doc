@@ -41,13 +41,13 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "examples" / "classic"
 NAMESPACE = "http://crd.gov.pl/wzor/2025/06/25/13775/"
 NS = {"fa": NAMESPACE}
 VAT_RATES = {
-    "23": ("23%", "P_13_1", "P_14_1"),
-    "8": ("8%", "P_13_2", "P_14_2"),
-    "5": ("5%", "P_13_3", "P_14_3"),
-    "0 KR": ("0% (krajowa)", "P_13_6_1", None),
-    "0 WDT": ("0% (WDT)", "P_13_6_2", None),
-    "0 EX": ("0% (eksport)", "P_13_6_3", None),
-    "zw": ("zwolniona", "P_13_7", None),
+    "23": ("23%", "P_13_1", "P_14_1", "P_14_1W"),
+    "8": ("8%", "P_13_2", "P_14_2", "P_14_2W"),
+    "5": ("5%", "P_13_3", "P_14_3", "P_14_3W"),
+    "0 KR": ("0% (krajowa)", "P_13_6_1", None, None),
+    "0 WDT": ("0% (WDT)", "P_13_6_2", None, None),
+    "0 EX": ("0% (eksport)", "P_13_6_3", None, None),
+    "zw": ("zwolniona", "P_13_7", None, None),
 }
 PAYMENT_FORMS = {
     "1": "Gotówka",
@@ -255,6 +255,16 @@ def _assert_terms_and_footer(
             )
         if values:
             expected.append((label, "".join(values)))
+    contractual_rate = _source_text(
+        invoice, "fa:WarunkiTransakcji/fa:KursUmowny", required=False
+    )
+    contractual_currency = _source_text(
+        invoice, "fa:WarunkiTransakcji/fa:WalutaUmowna", required=False
+    )
+    if contractual_rate and contractual_currency:
+        expected.append(
+            ("Kurs umowny", f"{_pl_number(contractual_rate)} ({contractual_currency})")
+        )
     actual = [
         tuple(cell.text for cell in row.descendants("td"))
         for table in _class_nodes(root, "terms")
@@ -306,14 +316,26 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     actual_rows = [row for row in items[0].descendants("tr") if row.descendants("td")]
     source_rows = invoice.findall("fa:FaWiersz", NS)
     assert len(actual_rows) == len(source_rows)
+    currency = _source_text(invoice, "fa:KodWaluty")
+    cur_suffix = f" ({currency})" if currency != "PLN" else ""
     has_line_vat = any(row.find("fa:P_11Vat", NS) is not None for row in source_rows)
-    assert ("Kwota VAT" in [node.text for node in items[0].descendants("th")]) == has_line_vat
-    has_discount = any(row.find("fa:P_10", NS) is not None for row in source_rows)
     headers = [node.text for node in items[0].descendants("th")]
-    assert ("Rabat / obniżka" in headers) == has_discount
+    assert (f"Kwota VAT{cur_suffix}" in headers) == has_line_vat
+    has_discount = any(row.find("fa:P_10", NS) is not None for row in source_rows)
+    assert (f"Rabat / obniżka{cur_suffix}" in headers) == has_discount
+    has_line_date = any(row.find("fa:P_6A", NS) is not None for row in source_rows)
+    assert ("Data dostawy" in headers) == has_line_date
+    has_line_rate = any(row.find("fa:KursWaluty", NS) is not None for row in source_rows)
+    assert ("Kurs waluty" in headers) == has_line_rate
     for source_row, actual_row in zip(source_rows, actual_rows, strict=True):
         cells = actual_row.descendants("td")
-        assert len(cells) == 7 + int(has_line_vat) + int(has_discount)
+        assert len(cells) == (
+            7
+            + int(has_line_vat)
+            + int(has_discount)
+            + int(has_line_date)
+            + int(has_line_rate)
+        )
         rate = _source_text(source_row, "fa:P_12")
         expected_rate = VAT_RATES[rate][0]
         expected = (
@@ -342,11 +364,21 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
         if has_line_vat:
             line_vat = _source_text(source_row, "fa:P_11Vat", required=False)
             expected += (_pl_number(line_vat) if line_vat else "—",)
+        if has_line_date:
+            line_date = _source_text(source_row, "fa:P_6A", required=False)
+            expected += (_pl_date(line_date) if line_date else "—",)
+        if has_line_rate:
+            line_rate = _source_text(source_row, "fa:KursWaluty", required=False)
+            expected += (_pl_number(line_rate) if line_rate else "—",)
         assert tuple(cell.text for cell in cells) == expected
 
-    summaries: list[tuple[str, str, str, str]] = []
+    has_vat_pln = any(
+        tax_pln_field and _source_text(invoice, f"fa:{tax_pln_field}", required=False)
+        for _, _, _, tax_pln_field in VAT_RATES.values()
+    )
+    summaries: list[tuple[str, ...]] = []
     seen_rates = {_source_text(row, "fa:P_12") for row in source_rows}
-    for source_rate, (label, net_field, tax_field) in VAT_RATES.items():
+    for source_rate, (label, net_field, tax_field, tax_pln_field) in VAT_RATES.items():
         net = _source_text(invoice, f"fa:{net_field}", required=False)
         if not net:
             assert source_rate not in seen_rates
@@ -356,12 +388,25 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
             if tax_field
             else ""
         )
-        gross = str(Decimal(net) + Decimal(tax)) if tax else net
-        summaries.append(
-            (label, _pl_number(net), _pl_number(tax) if tax else "—", _pl_number(gross))
+        tax_pln = (
+            _source_text(invoice, f"fa:{tax_pln_field}", required=False)
+            if tax_pln_field
+            else ""
         )
+        gross = str(Decimal(net) + Decimal(tax)) if tax else net
+        row_tuple: tuple[str, ...] = (
+            label,
+            _pl_number(net),
+            _pl_number(tax) if tax else "—",
+        )
+        if has_vat_pln:
+            row_tuple += (_pl_number(tax_pln) if tax_pln else "—",)
+        row_tuple += (_pl_number(gross),)
+        summaries.append(row_tuple)
     summary_tables = _class_nodes(root, "vat-summary")
     assert len(summary_tables) == 1
+    summary_headers = [node.text for node in summary_tables[0].descendants("th")]
+    assert ("VAT (PLN)" in summary_headers) == has_vat_pln
     summary_rows = [
         row for row in summary_tables[0].descendants("tr") if row.descendants("td")
     ]
@@ -399,11 +444,19 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
             actual.append((cells[0].text, cells[1].text))
         assert actual == payment_expected
 
-    extra_nodes = invoice.findall("fa:DodatkowyOpis", NS)
-    extra_tables = _class_nodes(root, "extra")
-    if extra_nodes:
-        assert len(extra_tables) == 1
-        expected_extra = [
+    expected_extra: list[tuple[str, str]] = []
+    exemption = invoice.find("fa:Adnotacje/fa:Zwolnienie", NS)
+    if exemption is not None and _source_text(exemption, "fa:P_19", required=False) == "1":
+        for tag, label in (
+            ("P_19A", "Podstawa zwolnienia z VAT (ustawa lub akt wykonawczy)"),
+            ("P_19B", "Podstawa zwolnienia z VAT (dyrektywa 2006/112/WE)"),
+            ("P_19C", "Podstawa zwolnienia z VAT (inna podstawa prawna)"),
+        ):
+            if basis := _source_text(exemption, f"fa:{tag}", required=False):
+                expected_extra.append((label, basis))
+                break
+    for node in invoice.findall("fa:DodatkowyOpis", NS):
+        expected_extra.append(
             (
                 _source_text(node, "fa:Klucz")
                 + (
@@ -413,8 +466,10 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
                 ),
                 _source_text(node, "fa:Wartosc"),
             )
-            for node in extra_nodes
-        ]
+        )
+    extra_tables = _class_nodes(root, "extra")
+    if expected_extra:
+        assert len(extra_tables) == 1
         actual_extra = [
             tuple(cell.text for cell in row.descendants("td"))
             for row in extra_tables[0].descendants("tr")

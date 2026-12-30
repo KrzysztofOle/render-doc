@@ -26,7 +26,8 @@ osobnej kwalifikacji, jeśli ma zostać użyty jako `DKF_Html` Optimy.
 ## Obsługiwany zakres
 
 Obsługiwany profil obejmuje dokument z nagłówkiem FA(3), podstawową fakturę
-`RodzajFaktury=VAT`, walutę PLN oraz wiele pozycji ze stawkami VAT 23%, 8%, 5%,
+`RodzajFaktury=VAT`, walutę PLN oraz waluty obce ISO 4217 (`TKodWaluty`,
+w szczególności EUR i USD) oraz wiele pozycji ze stawkami VAT 23%, 8%, 5%,
 0% i `zw` (sprzedaż zwolniona). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
 krajowa), `0 WDT` (wewnątrzwspólnotowa dostawa towarów) i `0 EX` (eksport); inne
 oznaczenia są odrzucane. Wyświetla numer
@@ -36,17 +37,24 @@ jednostki podrzędnej JST ani członka grupy VAT); `1` i inne wartości są
 odrzucane, podobnie jak każdy element `Podmiot3`,
 opcjonalne pojedyncze linie adresu, opis pozycji `P_7`, ilość `P_8B`, jednostkę
 `P_8A`, cenę jednostkową netto `P_9A`, wartość netto pozycji `P_11`, źródłowy
-numer `NrWierszaFa` i stawkę `P_12`. Kandydat po 0.4.0 pokazuje także opcjonalne
+numer `NrWierszaFa`, stawkę `P_12`, opcjonalną datę dostawy/usługi pozycji `P_6A`
+(wyłącznie jako data dostawy, bez utożsamiania z datą kursu) oraz opcjonalny kurs
+waluty pozycji `KursWaluty` z zachowaniem pełnej skali `Decimal`, kolejności źródłowej,
+duplikatów i braków (`—`). Kandydat po 0.4.0 pokazuje także opcjonalne
 `P_11Vat` jako osobną kwotę VAT pozycji dla stawek 23/8/5 we wszystkich
 trzech szablonach; brak pola pozostaje pustą informacją (—), bez wyliczania.
 Kwoty grup i P_15 pochodzą ze źródła. Nie jest to walidacja arytmetyczna ani
 kwalifikacja DKF. Testy kandydata należy uruchomić przed wydaniem/adopcją.
-Podsumowanie pokazuje netto i VAT z pól
-`P_13_1`/`P_14_1` (23%), `P_13_2`/`P_14_2` (8%) i `P_13_3`/`P_14_3` (5%).
-Dla wariantów 0% pokazuje netto z `P_13_6_1`, `P_13_6_2` i `P_13_6_3`; dla
+Podsumowanie pokazuje netto i VAT w walucie faktury z pól
+`P_13_1`/`P_14_1` (23%), `P_13_2`/`P_14_2` (8%) i `P_13_3`/`P_14_3` (5%) oraz — dla
+faktur w walucie obcej — źródłowe kwoty VAT w PLN z opcjonalnych pól `P_14_1W`,
+`P_14_2W`, `P_14_3W` (zabronionych dla PLN, nigdy nieprzeliczanych i nieuzupełnianych
+zerem). Dla wariantów 0% pokazuje netto z `P_13_6_1`, `P_13_6_2` i `P_13_6_3`; dla
 `zw` pokazuje sprzedaż zwolnioną z `P_13_7`. FA(3) nie definiuje dla tych
 kategorii sumarycznych pól VAT. Należność ogółem jest prezentowana z `P_15`
-bez przeliczania.
+bez przeliczania. W `WarunkiTransakcji` obsługuje także parę `KursUmowny` i
+`WalutaUmowna` jako osobny wiersz kursu umownego. Szczegóły i macierz scenariuszy:
+[macierz pokrycia FX](docs/fx-fa3-coverage-matrix_PL.md).
 
 To ograniczony profil, a nie walidator XSD ani pełna obsługa FA(3). Renderer
 prezentuje opcjonalne `P_6` jako osobną datę dostawy lub wykonania usługi,
@@ -62,10 +70,12 @@ polem `Termin`. Opcjonalne `FormaPlatnosci` (kody od `1` do `7`) i pojedynczy
 `RachunekBankowy` z wymaganym `NrRB` są prezentowane niezależnie od terminu,
 w kolejności FA(3). Brak daty nie powoduje podstawienia innej daty. Terminy wielokrotne,
 `TerminOpis`, dodatkowe pola rachunku i pozostałe warianty płatności są odrzucane.
-Odrzuca inne waluty, stawki i warianty 0%, rodzaje faktury, dodatkowe pola i warianty, które
+Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, rodzaje faktury,
+procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), `BrakID`, dodatkowe pola i warianty, które
 mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur korygujących,
-zaliczkowych, uproszczonych, marży, cen brutto (`P_9B`/`P_11A`) ani kategorii VAT poza wskazanymi
-powyżej. Pola dodane w 0.5.0 opisuje [macierz](docs/release-0.5.0_PL.md). Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
+zaliczkowych, uproszczonych, marży, cen brutto (`P_9B`/`P_11A`), ryczałtu taksówek (`P_14_4W`)
+ani kategorii VAT poza wskazanymi powyżej. Pola dodane w 0.5.0 opisuje
+[macierz](docs/release-0.5.0_PL.md). Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
 HTML jest samowystarczalny, używa osadzonego CSS, nie zawiera JavaScriptu ani zasobów
 zewnętrznych. Nie deklarujemy zgodności z generatorem MF ani z polem
 `CDN.DokumentyKSeF.DKF_Html` Optimy.

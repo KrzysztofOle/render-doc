@@ -11,11 +11,11 @@
       "status": "PARTIAL",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01 COMPLETE: macierz FX (12 scenariuszy: 11 PASS + 1 UNSUPPORTED_EXPECTED OSS), model i parser ISO 4217 / P_14_*W / KursWaluty / P_6A / KursUmowny+WalutaUmowna (ADR-036); pytest 266 PASS, 1 SKIP. Kolejny krok: CP02 (szablony default/classic/ksef i testy XML-HTML).",
+      "step": "CP01-CP02 COMPLETE: model/parser FX + ADR-036 (CP01, 30b6749) oraz prezentacja FX we wszystkich 3 szablonach (default, classic, ksef), testy XML-HTML + mutacyjne (308 PASS, 1 SKIP, Ruff PASS), weryfikacja Chromium + WebKit + wydruk A4 (15/15 widoków, 0 overflow), aktualizacja README. Kolejny krok: CP03 (Validation Lab).",
       "depends": [
         "RENDER-FA3-OPTIONAL-FIELDS"
       ],
-      "issue": "CP02 (szablony), CP03 (Validation Lab) i CP04 (kwalifikacja końcowa) w toku.",
+      "issue": "CP03 (Validation Lab) i CP04 (kwalifikacja końcowa) w toku.",
       "proposal": false,
       "evidence": "docs/fx-fa3-coverage-matrix_PL.md"
     },
@@ -85,6 +85,14 @@
       "status": "PARTIAL",
       "summary": "CP01: macierz 12 scenariuszy FX (11 PASS, 1 UNSUPPORTED_EXPECTED OSS), model i parser FX/ADR-036 (KodWaluty ISO 4217, P_14_*W, KursWaluty, P_6A, KursUmowny/WalutaUmowna); pytest 266 PASS, 1 SKIP.",
       "evidence": "docs/fx-fa3-coverage-matrix_PL.md"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-FX-01",
+      "status": "PARTIAL",
+      "summary": "CP02: szablony default/classic/ksef z obsługą FX (waluty, KursWaluty, P_6A, VAT w PLN P_14_*W, KursUmowny), testy XML-HTML i mutacyjne (308 PASS, 1 SKIP, Ruff PASS), Chromium+WebKit+A4 15/15 widoków 0 overflow.",
+      "evidence": "tests/test_fx_templates.py"
     }
   ]
 }
