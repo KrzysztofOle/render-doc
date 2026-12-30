@@ -27,10 +27,11 @@ osobnej kwalifikacji, jeśli ma zostać użyty jako `DKF_Html` Optimy.
 
 Obsługiwany profil obejmuje dokument z nagłówkiem FA(3), podstawową fakturę
 `RodzajFaktury=VAT`, fakturę korygującą `RodzajFaktury=KOR`, zaliczkową `RodzajFaktury=ZAL` oraz rozliczeniową `RodzajFaktury=ROZ`, walutę PLN oraz waluty obce ISO 4217 (`TKodWaluty`,
-w szczególności EUR i USD) oraz wiele pozycji ze stawkami VAT 23%, 8%, 5%,
-0% i `zw` (sprzedaż zwolniona). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
+w szczególności EUR i USD) oraz wiele pozycji ze stawkami VAT 23%, 22%, 8%, 7%, 5%, 4%, 3%,
+0%, `zw` (sprzedaż zwolniona), `np I` (poza terytorium kraju), `np II` (art. 100 ust. 1 pkt 4)
+oraz `oo` (odwrotne obciążenie). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
 krajowa), `0 WDT` (wewnątrzwspólnotowa dostawa towarów) i `0 EX` (eksport); inne
-oznaczenia są odrzucane. Wyświetla numer
+oznaczenia (w tym OSS `P_12_XII`) są odrzucane. Wyświetla numer
 `P_2`, datę wystawienia `P_1`, nazwę oraz identyfikatory podatkowe stron z `Podmiot1`
 i `Podmiot2`:
 - `Podmiot1`: `NIP` oraz opcjonalny `PrefiksPodatnika` (kody UE `TKodyKrajowUE`,
