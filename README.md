@@ -26,7 +26,7 @@ osobnej kwalifikacji, jeśli ma zostać użyty jako `DKF_Html` Optimy.
 ## Obsługiwany zakres
 
 Obsługiwany profil obejmuje dokument z nagłówkiem FA(3), podstawową fakturę
-`RodzajFaktury=VAT` oraz fakturę korygującą `RodzajFaktury=KOR`, walutę PLN oraz waluty obce ISO 4217 (`TKodWaluty`,
+`RodzajFaktury=VAT`, fakturę korygującą `RodzajFaktury=KOR`, zaliczkową `RodzajFaktury=ZAL` oraz rozliczeniową `RodzajFaktury=ROZ`, walutę PLN oraz waluty obce ISO 4217 (`TKodWaluty`,
 w szczególności EUR i USD) oraz wiele pozycji ze stawkami VAT 23%, 8%, 5%,
 0% i `zw` (sprzedaż zwolniona). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
 krajowa), `0 WDT` (wewnątrzwspólnotowa dostawa towarów) i `0 EX` (eksport); inne
@@ -109,11 +109,18 @@ Dla faktur korygujących (`RodzajFaktury=KOR`) obsługiwana jest sekcja
 `FaWiersz/StanPrzed=1` prezentowany z kolumną `Stan` („Przed korektą” / „Po korekcie”),
 bez ukrywania lub przeliczania wierszy i z zachowaniem ujemnych kwot źródłowych.
 Elementy korekty są odrzucane na zwykłych fakturach `VAT`.
-Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, pozostałe rodzaje faktury (`ZAL`, `ROZ`, `UPR`, `KOR_ZAL`, `KOR_ROZ`),
+Dla faktur zaliczkowych (`RodzajFaktury=ZAL`) i rozliczeniowych (`RodzajFaktury=ROZ`)
+obsługiwane są elementy `ZaliczkaCzesciowa` (`P_6Z`, `P_15Z`, opcjonalny `KursWalutyZW`),
+`FakturaZaliczkowa` (`NrKSeFFaZaliczkowej` albo `NrKSeFZN=1` + `NrFaZaliczkowej`),
+`Zamowienie` (`WartoscZamowienia` i `ZamowienieWiersz`, w tym dla `ZAL`/`ROZ` bez `FaWiersz`)
+oraz `Rozliczenie` (`Obciazenia`, `SumaObciazen`, `Odliczenia`, `SumaOdliczen`,
+`DoZaplaty` albo `DoRozliczenia`), bez samodzielnego wyliczania brakujących kwot i bez
+dublowania zaliczek jako nowej sprzedaży w `P_15`. Elementy zaliczek/rozliczenia są
+odrzucane na fakturach `VAT` i `KOR`.
+Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, pozostałe rodzaje faktury (`UPR`, `KOR_ZAL`, `KOR_ROZ`),
 procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), nieprawidłowe kombinacje identyfikatorów
 nabywcy, dodatkowe pola i warianty, które
-mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur zaliczkowych,
-rozliczeniowych, uproszczonych, marży, `Podmiot1K`/`Podmiot2K`, akcyzy (`KwotaAkcyzy`), ryczałtu taksówek (`P_14_4W`)
+mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur uproszczonych, marży, `Podmiot1K`/`Podmiot2K`, akcyzy (`KwotaAkcyzy`), ryczałtu taksówek (`P_14_4W`)
 ani kategorii VAT poza wskazanymi powyżej. Pola dodane w 0.5.0 opisuje
 [macierz](docs/release-0.5.0_PL.md). Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
 HTML jest samowystarczalny, używa osadzonego CSS, nie zawiera JavaScriptu ani zasobów

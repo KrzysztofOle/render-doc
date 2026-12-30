@@ -349,7 +349,7 @@ def test_kor_multiple_lines_before_after_order(template: str) -> None:
             },
             "StanPrzed",
         ),
-        ({"invoice_type": "ZAL"}, "VAT lub korygująca KOR"),
+        ({"invoice_type": "UPR"}, "zaliczkowa ZAL lub rozliczeniowa ROZ"),
     ],
 )
 def test_kor_rejects_invalid_structures(kwargs: dict, match: str) -> None:

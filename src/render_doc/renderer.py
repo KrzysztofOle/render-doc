@@ -28,6 +28,7 @@ from io import BytesIO
 from lxml import etree
 
 from render_doc.fragments import (
+    ADVANCE_CSS,
     COMPLEX_PAYMENT_CSS,
     CORRECTION_CSS,
     CORRECTION_LINES_NOTE,
@@ -37,16 +38,20 @@ from render_doc.fragments import (
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
+    SETTLEMENT_LINES_NOTE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
+    advance_section_html,
     annex_15_html,
     complex_payment_html,
     correction_section_html,
     correction_state_badge,
+    document_type_labels,
     footers_html,
     identifiers_html,
     is_simple_payment,
     party_extra_html,
+    settlement_section_html,
     terms_rows_html,
     terms_with_contractual_rate,
 )
@@ -415,6 +420,172 @@ def _parse_corrected_invoice(node: etree._Element) -> dict[str, object]:
         "invoice_number": invoice_number,
         "outside_ksef": False,
         "ksef_number": ksef_number,
+    }
+
+
+def _parse_partial_advances(invoice: etree._Element) -> list[dict[str, str]]:
+    """Parse FA(3) ZaliczkaCzesciowa entries preserving source order and decimals."""
+    items: list[dict[str, str]] = []
+    for node in _groups(invoice, "ZaliczkaCzesciowa", limit=31):
+        _children(node, {"P_6Z", "P_15Z", "KursWalutyZW"})
+        payment_date = _fa3_date(node, "P_6Z")
+        amount = _decimal(node, "P_15Z")
+        exchange_rate = (
+            _decimal(node, "KursWalutyZW") if _present(node, "KursWalutyZW") else ""
+        )
+        items.append(
+            {
+                "payment_date": payment_date,
+                "amount": amount,
+                "exchange_rate": exchange_rate,
+            }
+        )
+    return items
+
+
+def _parse_advance_invoices(invoice: etree._Element) -> list[dict[str, object]]:
+    """Parse FA(3) FakturaZaliczkowa references (KSeF or outside KSeF)."""
+    refs: list[dict[str, object]] = []
+    for node in _groups(invoice, "FakturaZaliczkowa", limit=100):
+        _children(node, {"NrKSeFZN", "NrFaZaliczkowej", "NrKSeFFaZaliczkowej"})
+        child_names = [
+            etree.QName(child).localname
+            for child in node
+            if isinstance(child.tag, str)
+        ]
+        if child_names == ["NrKSeFFaZaliczkowej"]:
+            refs.append(
+                {
+                    "outside_ksef": False,
+                    "ksef_number": _leaf(node, "NrKSeFFaZaliczkowej"),
+                    "invoice_number": "",
+                }
+            )
+        elif child_names == ["NrKSeFZN", "NrFaZaliczkowej"]:
+            if _leaf(node, "NrKSeFZN") != "1":
+                raise UnsupportedDocumentError(
+                    "Obsługiwana jest wyłącznie wartość 1 w polu NrKSeFZN."
+                )
+            refs.append(
+                {
+                    "outside_ksef": True,
+                    "ksef_number": "",
+                    "invoice_number": _leaf(node, "NrFaZaliczkowej"),
+                }
+            )
+        else:
+            raise UnsupportedDocumentError(
+                "Element FakturaZaliczkowa wymaga NrKSeFFaZaliczkowej albo NrKSeFZN=1 i NrFaZaliczkowej."
+            )
+    return refs
+
+
+def _parse_order(invoice: etree._Element) -> dict[str, object] | None:
+    """Parse FA(3) Zamowienie and ZamowienieWiersz entries for advance/settlement invoices."""
+    nodes = _groups(invoice, "Zamowienie", limit=1)
+    if not nodes:
+        return None
+    node = nodes[0]
+    _children(node, {"WartoscZamowienia", "ZamowienieWiersz"})
+    order_value = _decimal(node, "WartoscZamowienia")
+    lines: list[dict[str, object]] = []
+    for row in node.findall(_qualified(node, "ZamowienieWiersz")):
+        _children(
+            row,
+            {
+                "NrWierszaZam",
+                "UU_IDZ",
+                "P_7Z",
+                "IndeksZ",
+                "GTINZ",
+                "PKWiUZ",
+                "CNZ",
+                "PKOBZ",
+                "P_8AZ",
+                "P_8BZ",
+                "P_9AZ",
+                "P_11NettoZ",
+                "P_11VatZ",
+                "P_12Z",
+                "P_12Z_XII",
+                "P_12Z_Zal_15",
+                "GTUZ",
+                "ProceduraZ",
+                "KwotaAkcyzyZ",
+                "StanPrzedZ",
+            },
+        )
+        raw_rate = _optional(row, "P_12Z")
+        tax_rate = ""
+        if raw_rate:
+            if raw_rate not in _VAT_RATES:
+                raise UnsupportedDocumentError(
+                    f"Nieobsługiwana stawka VAT w polu P_12Z: {raw_rate}."
+                )
+            tax_rate = _VAT_RATES[raw_rate][0]
+        lines.append(
+            {
+                "number": _text(row, "NrWierszaZam"),
+                "description": _optional(row, "P_7Z"),
+                "unit": _optional(row, "P_8AZ"),
+                "quantity": _decimal(row, "P_8BZ") if _present(row, "P_8BZ") else "",
+                "unit_net": _decimal(row, "P_9AZ") if _present(row, "P_9AZ") else "",
+                "net": _decimal(row, "P_11NettoZ") if _present(row, "P_11NettoZ") else "",
+                "vat": _decimal(row, "P_11VatZ") if _present(row, "P_11VatZ") else "",
+                "tax_rate": tax_rate,
+            }
+        )
+    if not lines:
+        raise UnsupportedDocumentError(
+            "Element Zamowienie musi zawierać co najmniej jeden element ZamowienieWiersz."
+        )
+    return {"value": order_value, "lines": lines}
+
+
+def _parse_settlement(invoice: etree._Element) -> dict[str, object] | None:
+    """Parse FA(3) Rozliczenie without inventing missing totals or balances."""
+    nodes = _groups(invoice, "Rozliczenie", limit=1)
+    if not nodes:
+        return None
+    node = nodes[0]
+    _children(
+        node,
+        {
+            "Obciazenia",
+            "SumaObciazen",
+            "Odliczenia",
+            "SumaOdliczen",
+            "DoZaplaty",
+            "DoRozliczenia",
+        },
+    )
+    charges: list[dict[str, str]] = []
+    for item in _groups(node, "Obciazenia", limit=100):
+        _children(item, {"Kwota", "Powod"})
+        charges.append({"amount": _decimal(item, "Kwota"), "reason": _leaf(item, "Powod")})
+    charges_total = (
+        _decimal(node, "SumaObciazen") if _present(node, "SumaObciazen") else ""
+    )
+    deductions: list[dict[str, str]] = []
+    for item in _groups(node, "Odliczenia", limit=100):
+        _children(item, {"Kwota", "Powod"})
+        deductions.append({"amount": _decimal(item, "Kwota"), "reason": _leaf(item, "Powod")})
+    deductions_total = (
+        _decimal(node, "SumaOdliczen") if _present(node, "SumaOdliczen") else ""
+    )
+    has_due = _present(node, "DoZaplaty")
+    has_settle = _present(node, "DoRozliczenia")
+    if has_due and has_settle:
+        raise UnsupportedDocumentError(
+            "Element Rozliczenie może zawierać DoZaplaty albo DoRozliczenia, nie oba jednocześnie."
+        )
+    return {
+        "charges": charges,
+        "charges_total": charges_total,
+        "deductions": deductions,
+        "deductions_total": deductions_total,
+        "amount_due": _decimal(node, "DoZaplaty") if has_due else "",
+        "amount_to_settle": _decimal(node, "DoRozliczenia") if has_settle else "",
     }
 
 
@@ -948,12 +1119,16 @@ def _parse_invoice(
         "DaneFaKorygowanej",
         "OkresFaKorygowanej",
         "NrFaKorygowany",
+        "ZaliczkaCzesciowa",
+        "FakturaZaliczkowa",
+        "Zamowienie",
+        "Rozliczenie",
     }
     _children(invoice, allowed_invoice_fields)
     invoice_type = _text(invoice, "RodzajFaktury")
-    if invoice_type not in ("VAT", "KOR"):
+    if invoice_type not in ("VAT", "KOR", "ZAL", "ROZ"):
         raise UnsupportedDocumentError(
-            "Obsługiwana jest wyłącznie podstawowa faktura VAT lub korygująca KOR."
+            "Obsługiwana jest wyłącznie faktura VAT, korygująca KOR, zaliczkowa ZAL lub rozliczeniowa ROZ."
         )
     correction_tags = (
         "PrzyczynaKorekty",
@@ -962,14 +1137,35 @@ def _parse_invoice(
         "OkresFaKorygowanej",
         "NrFaKorygowany",
     )
+    advance_tags = (
+        "ZaliczkaCzesciowa",
+        "FakturaZaliczkowa",
+        "Zamowienie",
+        "Rozliczenie",
+    )
     correction: dict[str, object] | None = None
+    partial_advances: list[dict[str, str]] = []
+    advance_invoices: list[dict[str, object]] = []
+    order: dict[str, object] | None = None
+    settlement: dict[str, object] | None = None
     if invoice_type == "KOR":
         correction = _parse_correction(invoice)
     else:
         present_corr = [tag for tag in correction_tags if _present(invoice, tag)]
         if present_corr:
             raise UnsupportedDocumentError(
-                "Nieobsługiwane pola dla faktury VAT: " + ", ".join(present_corr) + "."
+                f"Nieobsługiwane pola dla faktury {invoice_type}: " + ", ".join(present_corr) + "."
+            )
+    if invoice_type in ("ZAL", "ROZ"):
+        partial_advances = _parse_partial_advances(invoice)
+        advance_invoices = _parse_advance_invoices(invoice)
+        order = _parse_order(invoice)
+        settlement = _parse_settlement(invoice)
+    else:
+        present_adv = [tag for tag in advance_tags if _present(invoice, tag)]
+        if present_adv:
+            raise UnsupportedDocumentError(
+                f"Nieobsługiwane pola dla faktury {invoice_type}: " + ", ".join(present_adv) + "."
             )
     currency = _currency_code(invoice, "KodWaluty")
 
@@ -1085,7 +1281,7 @@ def _parse_invoice(
                 "before_correction": before_correction,
             }
         )
-    if not rows:
+    if not rows and not (invoice_type in ("ZAL", "ROZ") and order is not None):
         raise UnsupportedDocumentError(
             "Faktura musi zawierać co najmniej jedną pozycję."
         )
@@ -1162,6 +1358,10 @@ def _parse_invoice(
     data: dict[str, object] = {
         "invoice_type": invoice_type,
         "correction": correction,
+        "partial_advances": partial_advances,
+        "advance_invoices": advance_invoices,
+        "order": order,
+        "settlement": settlement,
         "number": _text(invoice, "P_2"),
         "issue_date": issue_date,
         "delivery_date": delivery_date,
@@ -1353,8 +1553,10 @@ def _render_classic_html(
 ) -> str:
     """Render parsed invoice data with the compact accounting layout."""
     currency = str(data["currency"])
-    is_correction = data.get("invoice_type") == "KOR"
-    doc_label = "Faktura korygująca" if is_correction else "Faktura"
+    invoice_type = str(data.get("invoice_type") or "VAT")
+    is_correction = invoice_type == "KOR"
+    is_advance = invoice_type in ("ZAL", "ROZ")
+    doc_label, _ = document_type_labels(invoice_type)
     has_before_correction = any(row.get("before_correction") for row in rows)
     has_unit_net = any(row.get("unit_net") for row in rows)
     has_unit_gross = any(row.get("unit_gross") for row in rows)
@@ -1417,6 +1619,8 @@ def _render_classic_html(
         )
     if is_correction:
         extra_css += "\n" + CORRECTION_CSS
+    if is_advance or data.get("settlement"):
+        extra_css += "\n" + ADVANCE_CSS
     discount_note_text = DISCOUNT_NOTE_GROSS if has_gross else DISCOUNT_NOTE
     discount_note = (
         f'<p style="font-size:11px">{discount_note_text}</p>' if has_discount else ""
@@ -1624,6 +1828,51 @@ def _render_classic_html(
         if is_correction and data.get("correction")
         else ""
     )
+    advance_html = (
+        advance_section_html(
+            invoice_type=invoice_type,
+            partial_advances=data.get("partial_advances") or [],
+            advance_invoices=data.get("advance_invoices") or [],
+            order=data.get("order"),
+            currency=currency,
+            format_amount=_format_pl_number,
+            format_date=lambda d: str(d),
+            heading_tag="h2",
+            sub_heading_tag="h3",
+            table_class="details",
+            label_tag="th",
+        )
+        if is_advance
+        else ""
+    )
+    settlement_html = (
+        settlement_section_html(
+            data.get("settlement"),
+            currency=currency,
+            format_amount=_format_pl_number,
+            heading_tag="h2",
+            sub_heading_tag="h3",
+            table_class="details",
+            label_tag="th",
+        )
+        if data.get("settlement")
+        else ""
+    )
+    settlement_note = (
+        f'<p class="settlement-lines-note" style="font-size:11px">{SETTLEMENT_LINES_NOTE}</p>'
+        if invoice_type == "ROZ"
+        else ""
+    )
+    items_title = (
+        "Pozycje faktury rozliczeniowej"
+        if invoice_type == "ROZ"
+        else ("Pozycje faktury zaliczkowej" if invoice_type == "ZAL" else "Pozycje faktury")
+    )
+    items_section = (
+        f'<section><h2>{items_title}</h2><table class="{item_class}"><thead><tr><th>Nr</th>{state_header}<th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}{settlement_note}</section>'
+        if rows
+        else ""
+    )
     return f"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{doc_label} {_e(data["number"])}</title><style>
@@ -1635,11 +1884,11 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 .number {{ text-align: right; font-variant-numeric: tabular-nums; }} .vat th {{ border-top: 1px solid #777; text-align: left; background: #f4f4f4; }} .due {{ margin: 7px 0; padding: 7px 0; border-top: 2px solid #444; border-bottom: 2px solid #444; text-align: right; font-size: 17px; overflow-wrap: anywhere; }} .ksef {{ margin: 5px 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }}
 @page {{ size: A4; margin: 12mm; }} @media print {{ body {{ max-width: none; margin: 0; padding: 0; font-size: 10pt; }} section {{ break-inside: avoid; }} }}{extra_css}
 </style></head><body><h1>{doc_label} {_e(data["number"])}</h1>
-<table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}{correction_html}
+<table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}{correction_html}{advance_html}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
-<section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th>{state_header}<th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}</section>
+{items_section}
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table></section>
-<p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{extra}</body></html>
+<p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{settlement_html}{extra}</body></html>
 """
 
 
@@ -1695,8 +1944,10 @@ def render_fa3_html(
             template,
         )
     currency = str(data["currency"])
-    is_correction = data.get("invoice_type") == "KOR"
-    doc_label = "Faktura korygująca" if is_correction else "Faktura"
+    invoice_type = str(data.get("invoice_type") or "VAT")
+    is_correction = invoice_type == "KOR"
+    is_advance = invoice_type in ("ZAL", "ROZ")
+    doc_label, _ = document_type_labels(invoice_type)
     has_before_correction = any(row.get("before_correction") for row in rows)
     has_unit_net = any(row.get("unit_net") for row in rows)
     has_unit_gross = any(row.get("unit_gross") for row in rows)
@@ -1872,6 +2123,8 @@ def render_fa3_html(
         )
     if is_correction:
         default_extra_css += "\n" + CORRECTION_CSS
+    if is_advance or data.get("settlement"):
+        default_extra_css += "\n" + ADVANCE_CSS
     correction_html = (
         f'\n<section class="correction-section"><h2>{CORRECTION_TITLE}</h2>'
         + correction_section_html(
@@ -1882,6 +2135,53 @@ def render_fa3_html(
         )
         + "</section>"
         if is_correction and data.get("correction")
+        else ""
+    )
+    advance_html = (
+        "\n"
+        + advance_section_html(
+            invoice_type=invoice_type,
+            partial_advances=data.get("partial_advances") or [],
+            advance_invoices=data.get("advance_invoices") or [],
+            order=data.get("order"),
+            currency=currency,
+            format_amount=lambda v: str(v),
+            format_date=lambda d: str(d),
+            heading_tag="h2",
+            sub_heading_tag="h3",
+            table_class="details",
+            label_tag="th",
+        )
+        if is_advance
+        else ""
+    )
+    settlement_html = (
+        "\n"
+        + settlement_section_html(
+            data.get("settlement"),
+            currency=currency,
+            format_amount=lambda v: str(v),
+            heading_tag="h2",
+            sub_heading_tag="h3",
+            table_class="details",
+            label_tag="th",
+        )
+        if data.get("settlement")
+        else ""
+    )
+    settlement_note = (
+        f'<p class="settlement-lines-note">{SETTLEMENT_LINES_NOTE}</p>'
+        if invoice_type == "ROZ"
+        else ""
+    )
+    items_title = (
+        "Pozycje faktury rozliczeniowej"
+        if invoice_type == "ROZ"
+        else ("Pozycje faktury zaliczkowej" if invoice_type == "ZAL" else "Pozycje faktury")
+    )
+    items_section = (
+        f'<section><h2>{items_title}</h2><table><thead><tr><th>Nr wiersza</th>{state_header}<th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}{settlement_note}</section>'
+        if rows
         else ""
     )
     ksef_number_html = (
@@ -1967,14 +2267,14 @@ th {{ background: #eef2f5; }}
 </style>
 </head>
 <body>
-<header><h1>{doc_label}</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p>{split_payment_html}</header>{ksef_number_html}{correction_html}{payment_html}
+<header><h1>{doc_label}</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p>{split_payment_html}</header>{ksef_number_html}{correction_html}{advance_html}{payment_html}
 <div class="parties">
 <section><h2>Sprzedawca</h2><p>{_e(data["seller"])}{seller_prefix}<br>{seller_address}</p>{seller_extra}</section>
 <section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p>{buyer_extra}</section>
 </div>
-<section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th>{state_header}<th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}</section>
+{items_section}
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
-<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div></section>{closing_html}
+<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div></section>{settlement_html}{closing_html}
 </body>
 </html>
 """

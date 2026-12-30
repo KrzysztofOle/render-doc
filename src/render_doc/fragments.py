@@ -376,3 +376,252 @@ def correction_section_html(
         "<tbody>" + "".join(ref_rows) + "</tbody></table>"
     )
     return meta_html + refs_html
+
+
+ADVANCE_TITLE = "Dane zaliczki i wpłaty częściowe"
+SETTLEMENT_INVOICE_TITLE = "Rozliczone faktury zaliczkowe"
+ORDER_TITLE = "Zamówienie lub umowa"
+SETTLEMENT_TITLE = "Rozliczenie"
+SETTLEMENT_LINES_NOTE = (
+    "Wartości pozycji odzwierciedlają dane zamówienia/usługi z XML; podsumowanie VAT "
+    "i kwota P_15 obejmują wyłącznie rozliczaną kwotę po uwzględnieniu wcześniejszych zaliczek."
+)
+
+ADVANCE_CSS = (
+    ".advance-section, .settlement-section { margin-top: 8px; } "
+    ".advance-section h3, .settlement-section h3 { margin: 8px 0 4px; font-size: 12px; } "
+    ".advance-payments, .advance-invoices, .order-lines, .settlement-items { "
+    "width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 6px; } "
+    ".advance-payments th, .advance-payments td, .advance-invoices th, .advance-invoices td, "
+    ".order-lines th, .order-lines td, .settlement-items th, .settlement-items td { "
+    "border: 1px solid #c7c7c7; padding: 4px 5px; vertical-align: top; overflow-wrap: anywhere; } "
+    ".advance-payments th, .advance-invoices th, .order-lines th, .settlement-items th { "
+    "background: #f4f4f4; text-align: left; } "
+    ".order-value-row, .settlement-result-row { font-weight: 700; }"
+)
+
+
+def document_type_labels(invoice_type: str) -> tuple[str, str]:
+    """Return (display_label, uppercase_badge) for supported FA(3) RodzajFaktury values."""
+    if invoice_type == "KOR":
+        return "Faktura korygująca", "FAKTURA KORYGUJĄCA"
+    if invoice_type == "ZAL":
+        return "Faktura zaliczkowa", "FAKTURA ZALICZKOWA"
+    if invoice_type == "ROZ":
+        return "Faktura rozliczeniowa", "FAKTURA ROZLICZENIOWA"
+    return "Faktura", "FAKTURA VAT"
+
+
+def advance_section_html(
+    *,
+    invoice_type: str,
+    partial_advances: list[dict[str, str]],
+    advance_invoices: list[dict[str, object]],
+    order: dict[str, object] | None,
+    currency: str,
+    format_amount,
+    format_date,
+    heading_tag: str = "h2",
+    sub_heading_tag: str = "h3",
+    heading_class: str = "",
+    table_class: str = "details",
+    label_tag: str = "th",
+) -> str:
+    """Render structured FA(3) ZAL/ROZ advance references, partial payments, and order details."""
+    blocks: list[str] = []
+    h_attr = f' class="{heading_class}"' if heading_class else ""
+
+    if advance_invoices:
+        inv_rows: list[str] = []
+        for idx, ref in enumerate(advance_invoices, start=1):
+            if ref.get("outside_ksef"):
+                num_html = f'<span class="advance-invoice-number">{_e(str(ref["invoice_number"]))}</span>'
+                ksef_html = '<span class="advance-ksef-status">Poza KSeF</span>'
+            else:
+                ksef_num = str(ref["ksef_number"])
+                num_html = f'<span class="advance-ksef-number">{_e(ksef_num)}</span>'
+                ksef_html = '<span class="advance-ksef-status">Wystawiona w KSeF</span>'
+            inv_rows.append(
+                '<tr class="advance-invoice-row">'
+                f"<td>{idx}</td>"
+                f"<td>{num_html}</td>"
+                f"<td>{ksef_html}</td>"
+                "</tr>"
+            )
+        blocks.append(
+            f'<div class="advance-group advance-invoices-group">'
+            f"<{sub_heading_tag}>Powiązane faktury zaliczkowe</{sub_heading_tag}>"
+            '<table class="advance-invoices">'
+            "<thead><tr><th>Lp.</th><th>Numer faktury zaliczkowej / KSeF</th><th>Status KSeF</th></tr></thead>"
+            "<tbody>" + "".join(inv_rows) + "</tbody></table></div>"
+        )
+
+    if partial_advances:
+        has_rate = any(item.get("exchange_rate") for item in partial_advances)
+        rate_header = '<th class="number">Kurs waluty</th>' if has_rate else ""
+        p_rows: list[str] = []
+        for idx, item in enumerate(partial_advances, start=1):
+            rate_cell = (
+                f'<td class="number advance-rate">{_e(format_amount(str(item["exchange_rate"]))) if item.get("exchange_rate") else "—"}</td>'
+                if has_rate
+                else ""
+            )
+            p_rows.append(
+                '<tr class="advance-payment-row">'
+                f"<td>{idx}</td>"
+                f'<td class="advance-payment-date">{_e(format_date(str(item["payment_date"])))}</td>'
+                f'<td class="number advance-payment-amount">{_e(format_amount(str(item["amount"])))} {_e(currency)}</td>'
+                f"{rate_cell}"
+                "</tr>"
+            )
+        blocks.append(
+            f'<div class="advance-group advance-payments-group">'
+            f"<{sub_heading_tag}>Otrzymane wpłaty zaliczkowe</{sub_heading_tag}>"
+            '<table class="advance-payments">'
+            f'<thead><tr><th>Lp.</th><th>Data otrzymania</th><th class="number">Kwota</th>{rate_header}</tr></thead>'
+            "<tbody>" + "".join(p_rows) + "</tbody></table></div>"
+        )
+
+    if order:
+        order_value = str(order.get("value") or "")
+        order_lines = order.get("lines") or []
+        order_meta = (
+            f'<table class="{table_class} order-meta"><tbody>'
+            f'<tr class="order-value-row"><{label_tag}>Wartość zamówienia (brutto)</{label_tag}>'
+            f'<td class="order-value">{_e(format_amount(order_value))} {_e(currency)}</td></tr>'
+            "</tbody></table>"
+        )
+        o_rows: list[str] = []
+        for line in order_lines:
+            qty_unit = " ".join(
+                part
+                for part in (
+                    format_amount(str(line["quantity"])) if line.get("quantity") else "",
+                    str(line.get("unit") or ""),
+                )
+                if part
+            ) or "—"
+            o_rows.append(
+                '<tr class="order-line-row">'
+                f'<td>{_e(str(line.get("number") or ""))}</td>'
+                f'<td>{_e(str(line.get("description") or "—"))}</td>'
+                f'<td class="number">{_e(qty_unit)}</td>'
+                f'<td class="number">{_e(format_amount(str(line["unit_net"])) + " " + currency) if line.get("unit_net") else "—"}</td>'
+                f'<td>{_e(str(line.get("tax_rate") or "—"))}</td>'
+                f'<td class="number">{_e(format_amount(str(line["net"])) + " " + currency) if line.get("net") else "—"}</td>'
+                f'<td class="number">{_e(format_amount(str(line["vat"])) + " " + currency) if line.get("vat") else "—"}</td>'
+                "</tr>"
+            )
+        order_table = (
+            '<table class="order-lines">'
+            '<thead><tr><th>Nr</th><th>Opis</th><th class="number">Ilość / j.m.</th>'
+            '<th class="number">Cena netto</th><th>VAT</th><th class="number">Wartość netto</th>'
+            '<th class="number">Kwota VAT</th></tr></thead>'
+            "<tbody>" + "".join(o_rows) + "</tbody></table>"
+            if o_rows
+            else ""
+        )
+        blocks.append(
+            f'<div class="advance-group order-section">'
+            f"<{sub_heading_tag}>{ORDER_TITLE}</{sub_heading_tag}>"
+            + order_meta
+            + order_table
+            + "</div>"
+        )
+
+    if not blocks:
+        return ""
+    title = SETTLEMENT_INVOICE_TITLE if invoice_type == "ROZ" else ADVANCE_TITLE
+    return (
+        f'<section class="section advance-section"><{heading_tag}{h_attr}>{title}</{heading_tag}>'
+        + "".join(blocks)
+        + "</section>"
+    )
+
+
+def settlement_section_html(
+    settlement: dict[str, object] | None,
+    *,
+    currency: str,
+    format_amount,
+    heading_tag: str = "h2",
+    sub_heading_tag: str = "h3",
+    heading_class: str = "",
+    table_class: str = "details",
+    label_tag: str = "th",
+) -> str:
+    """Render structured FA(3) Rozliczenie charges, deductions, and remaining amounts."""
+    if not settlement:
+        return ""
+    h_attr = f' class="{heading_class}"' if heading_class else ""
+    blocks: list[str] = []
+
+    charges = settlement.get("charges") or []
+    if charges:
+        c_rows = "".join(
+            '<tr class="settlement-charge-row">'
+            f"<td>{idx}</td>"
+            f'<td>{_e(str(item["reason"]))}</td>'
+            f'<td class="number">{_e(format_amount(str(item["amount"])))} {_e(currency)}</td>'
+            "</tr>"
+            for idx, item in enumerate(charges, start=1)
+        )
+        blocks.append(
+            f'<div class="settlement-group"><{sub_heading_tag}>Obciążenia</{sub_heading_tag}>'
+            '<table class="settlement-items settlement-charges">'
+            '<thead><tr><th>Lp.</th><th>Powód obciążenia</th><th class="number">Kwota</th></tr></thead>'
+            f"<tbody>{c_rows}</tbody></table></div>"
+        )
+
+    deductions = settlement.get("deductions") or []
+    if deductions:
+        d_rows = "".join(
+            '<tr class="settlement-deduction-row">'
+            f"<td>{idx}</td>"
+            f'<td>{_e(str(item["reason"]))}</td>'
+            f'<td class="number">{_e(format_amount(str(item["amount"])))} {_e(currency)}</td>'
+            "</tr>"
+            for idx, item in enumerate(deductions, start=1)
+        )
+        blocks.append(
+            f'<div class="settlement-group"><{sub_heading_tag}>Odliczenia</{sub_heading_tag}>'
+            '<table class="settlement-items settlement-deductions">'
+            '<thead><tr><th>Lp.</th><th>Powód odliczenia</th><th class="number">Kwota</th></tr></thead>'
+            f"<tbody>{d_rows}</tbody></table></div>"
+        )
+
+    totals_rows: list[str] = []
+    if settlement.get("charges_total"):
+        totals_rows.append(
+            f'<tr class="settlement-charges-total"><{label_tag}>Suma obciążeń</{label_tag}>'
+            f'<td class="number">{_e(format_amount(str(settlement["charges_total"])))} {_e(currency)}</td></tr>'
+        )
+    if settlement.get("deductions_total"):
+        totals_rows.append(
+            f'<tr class="settlement-deductions-total"><{label_tag}>Suma odliczeń</{label_tag}>'
+            f'<td class="number">{_e(format_amount(str(settlement["deductions_total"])))} {_e(currency)}</td></tr>'
+        )
+    if settlement.get("amount_due"):
+        totals_rows.append(
+            f'<tr class="settlement-result-row settlement-amount-due"><{label_tag}>Do zapłaty</{label_tag}>'
+            f'<td class="number">{_e(format_amount(str(settlement["amount_due"])))} {_e(currency)}</td></tr>'
+        )
+    if settlement.get("amount_to_settle"):
+        totals_rows.append(
+            f'<tr class="settlement-result-row settlement-amount-to-settle"><{label_tag}>Do rozliczenia / zwrotu</{label_tag}>'
+            f'<td class="number">{_e(format_amount(str(settlement["amount_to_settle"])))} {_e(currency)}</td></tr>'
+        )
+    if totals_rows:
+        blocks.append(
+            f'<table class="{table_class} settlement-summary"><tbody>'
+            + "".join(totals_rows)
+            + "</tbody></table>"
+        )
+
+    if not blocks:
+        return ""
+    return (
+        f'<section class="section settlement-section"><{heading_tag}{h_attr}>{SETTLEMENT_TITLE}</{heading_tag}>'
+        + "".join(blocks)
+        + "</section>"
+    )
