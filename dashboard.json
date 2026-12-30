@@ -3,19 +3,19 @@
   "project": "render-doc",
   "updated": "2026-12-30",
   "source": "README.md",
-  "next": "RENDER-DOC-FA3-MPP-01",
+  "next": null,
   "tasks": [
     {
       "id": "RENDER-DOC-FA3-MPP-01",
       "title": "Obsługa MPP (P_18A) i oznaczeń załącznika nr 15 (P_12_Zal_15) w render-doc",
-      "status": "PARTIAL",
+      "status": "PASS",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01-CP02 COMPLETE: model i parser rozszerzone o Adnotacje/P_18A (split_payment) oraz FaWiersz/P_12_Zal_15 (annex_15) (CP01, 1530ba7); szablony default, classic i ksef rozszerzone o prezentację MPP na poziomie faktury i Załącznik nr 15 na oznaczonych pozycjach + niezależne testy zgodności XML-HTML i mutacyjne + README (CP02, 358 PASS, 1 SKIP, Ruff PASS). Następny krok: CP03 (kwalifikacja w Validation Lab).",
+      "step": "CP01-CP04 COMPLETE: model i parser rozszerzone o Adnotacje/P_18A (split_payment) oraz FaWiersz/P_12_Zal_15 (annex_15) (CP01, 1530ba7); szablony default, classic i ksef + niezależne testy XML-HTML i mutacyjne + README (CP02, 309818c; 358 PASS, 1 SKIP, Ruff PASS; Chromium+WebKit+A4 18/18 0 overflow); kwalifikacja Validation Lab dev vs pinned (CP03-CP04, RENDERER-REGRESS-20261230-142008-6AB47F: 132 renderowania, 84 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +42 COVERAGE_INCREASED dev vs pinned, +3 COVERAGE_INCREASED vs baseline FX-01 na historycznej MPP PILOT-20261230-021521-INV-006 + 6 nowych FA3-VAT-018, 0 regresji; GUI Porównanie Chromium+WebKit+A4 PASS, SHA-256 historycznych artefaktów nietknięte). Bez publikacji pakietu ani zmiany pinned 0.5.0.",
       "depends": [
         "RENDER-DOC-FA3-FX-01"
       ],
-      "issue": "W trakcie realizacji: CP03-CP04 pending.",
+      "issue": "Poza zakresem: FA3-FX-012.fx-eur-oss (OSS/BrakID) i pozostałe nieobsługiwane adnotacje/mechanizmy płatności. KB-Central PENDING.",
       "proposal": false,
       "evidence": "tests/test_mpp_templates.py"
     },
@@ -131,6 +131,14 @@
       "status": "PARTIAL",
       "summary": "CP02: szablony default/classic/ksef rozszerzone o prezentację MPP i Załącznik nr 15, rozszerzone testy XML-HTML i mutacyjne (test_source_html_consistency.py, test_mpp_templates.py), zaktualizowany README; pytest 358 PASS, 1 SKIP, Ruff PASS, kontrola ekranu i wydruku A4 w Chromium i WebKit PASS (0 overflow).",
       "evidence": "tests/test_mpp_templates.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-MPP-01",
+      "status": "PASS",
+      "summary": "CP04 COMPLETE: pełna kwalifikacja MPP i załącznika nr 15 (358 PASS, 1 SKIP, Ruff PASS; Validation Lab 132 renderowania: 84 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +42 COVERAGE_INCREASED dev vs pinned, +3 vs baseline FX-01 dla historycznej MPP PILOT-20261230-021521-INV-006 + 3 PASS dev / 3 UNSUPPORTED_EXPECTED pinned dla nowego FA3-VAT-018, 0 regresji; GUI Porównanie Chromium+WebKit+A4 PASS, SHA-256 16/16 zgodne). Bez publikacji pakietu; KB-Central PENDING.",
+      "evidence": "README.md"
     }
   ]
 }
