@@ -3,21 +3,21 @@
   "project": "render-doc",
   "updated": "2026-12-30",
   "source": "README.md",
-  "next": "RENDER-DOC-FA3-PAYMENT-01",
+  "next": null,
   "tasks": [
     {
       "id": "RENDER-DOC-FA3-PAYMENT-01",
       "title": "Kompleksowa prezentacja płatności FA(3) w render-doc",
-      "status": "PARTIAL",
+      "status": "PASS",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01-CP02 COMPLETE: model i parser rozszerzone o pełny zadeklarowany profil Fa/Platnosc (CP01, aa42b97); szablony default, classic i ksef rozszerzone o czytelne grupowanie statusu zapłaty, form płatności, wielu terminów (Termin/TerminOpis), płatności częściowych, wielu rachunków bankowych i rachunków faktora (przy zachowaniu zwartego widoku zwykłej faktury) + niezależne testy zgodności XML-HTML i 8 testów mutacyjnych + README (CP02, 407 PASS, 1 SKIP, Ruff PASS). Następny krok: CP03 (kwalifikacja w Validation Lab).",
+      "step": "CP01-CP04 COMPLETE: model/parser Fa/Platnosc + macierz pokrycia (CP01, aa42b97), szablony default/classic/ksef + testy XML-HTML i 8 testów mutacyjnych + README (CP02, 29ab9db; 407 PASS, 1 SKIP, Ruff PASS), kwalifikacja Validation Lab dev vs pinned (CP03-CP04, RENDERER-REGRESS-20261230-154904-49AEBE: 150 renderowań = 25 dok. x 3 szablony x 2 tryby, 102 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +42 COVERAGE_INCREASED dev vs pinned, 0 regresji; złożony XML płatności 3/3 PASS dev vs 3/3 UNSUPPORTED pinned; Playwright Chromium+WebKit+A4 42/42 0 overflow, 0 syntetycznych QR; GUI Porównanie PASS, SHA-256 17/17 zgodne). Bez publikacji pakietu ani zmiany pinned 0.5.0.",
       "depends": [
         "RENDER-DOC-FA3-MPP-01"
       ],
-      "issue": "W trakcie realizacji: CP03-CP04 pending.",
+      "issue": "Poza zakresem: Skonto, LinkDoPlatnosci, IPKSeF, OSS, korekty, zaliczki, ceny brutto. KB-Central PENDING.",
       "proposal": false,
-      "evidence": "tests/test_payment_templates.py"
+      "evidence": "docs/payment-fa3-coverage-matrix_PL.md"
     },
     {
       "id": "RENDER-DOC-FA3-MPP-01",
@@ -169,6 +169,14 @@
       "status": "PARTIAL",
       "summary": "CP02: rozszerzono szablony default, classic i ksef o sekcje złożonych płatności (z zachowaniem zwartego układu dla prostych płatności), zaktualizowano README i niezależne testy XML-HTML + 8 testów mutacyjnych (test_source_html_consistency.py, test_payment_templates.py); pytest 407 PASS, 1 SKIP, Ruff PASS.",
       "evidence": "tests/test_payment_templates.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-PAYMENT-01",
+      "status": "PASS",
+      "summary": "CP04 COMPLETE: końcowa kwalifikacja złożonych płatności FA(3) (407 PASS, 1 SKIP, Ruff PASS; Validation Lab 150 renderowań: 102 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +42 COVERAGE_INCREASED dev vs pinned, 0 regresji; Playwright Chromium+WebKit+A4 42/42 0 overflow, 0 syntetycznych QR; GUI Porównanie PASS, SHA-256 17/17 zgodne). Bez publikacji pakietu; KB-Central PENDING.",
+      "evidence": "docs/payment-fa3-coverage-matrix_PL.md"
     }
   ]
 }
