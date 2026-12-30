@@ -31,7 +31,9 @@ from render_doc.fragments import (
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     FOOTER_TITLE,
+    SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
+    annex_15_html,
     footers_html,
     identifiers_html,
     party_extra_html,
@@ -795,6 +797,8 @@ def _render_classic_html(
     has_discount = any(row["discount"] for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
+    has_annex_15 = any(row.get("annex_15") for row in rows)
+    has_split_payment = bool(data.get("split_payment"))
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
     discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
@@ -820,13 +824,23 @@ def _render_classic_html(
         )
         if len(widths) >= 8:
             extra_css += f"\n{selector} {{ font-size: 10px; }}"
+    if has_split_payment:
+        extra_css += (
+            "\n.split-payment { margin: 5px 0; padding: 4px 7px; "
+            "border-left: 3px solid #444; background: #f4f4f4; font-size: 12px; }"
+        )
+    if has_annex_15:
+        extra_css += (
+            "\n.annex-15 { display: inline-block; margin-top: 2px; padding: 0 4px; "
+            "border: 1px solid #777; background: #f4f4f4; font-weight: bold; font-size: 10px; }"
+        )
     discount_note = (
         f'<p style="font-size:11px">{DISCOUNT_NOTE}</p>' if has_discount else ""
     )
     line_html = "\n".join(
         "<tr>"
         f'<td class="number">{_e(str(row["number"]))}</td>'
-        f"<td>{_e(str(row['description']))}{identifiers_html(row)}</td>"
+        f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
         f'<td class="number">{_e(_format_pl_number(str(row["quantity"])))} {_e(str(row["unit"])) if row["unit"] else "—"}</td>'
         f'<td class="number">{_e(_format_pl_number(str(row["unit_net"])))} {_e(currency)}</td>'
         + (
@@ -910,6 +924,11 @@ def _render_classic_html(
         if ksef_number is not None
         else ""
     )
+    split_payment_html = (
+        f'<p class="split-payment"><strong>{SPLIT_PAYMENT_LABEL}</strong></p>'
+        if has_split_payment
+        else ""
+    )
     descriptions = "".join(
         f"<tr><th>{_e(item['key'])}</th><td>{_e(item['value'])}</td></tr>"
         for item in additional_descriptions
@@ -944,7 +963,7 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 .number {{ text-align: right; font-variant-numeric: tabular-nums; }} .vat th {{ border-top: 1px solid #777; text-align: left; background: #f4f4f4; }} .due {{ margin: 7px 0; padding: 7px 0; border-top: 2px solid #444; border-bottom: 2px solid #444; text-align: right; font-size: 17px; overflow-wrap: anywhere; }} .ksef {{ margin: 5px 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }}
 @page {{ size: A4; margin: 12mm; }} @media print {{ body {{ max-width: none; margin: 0; padding: 0; font-size: 10pt; }} section {{ break-inside: avoid; }} }}{extra_css}
 </style></head><body><h1>Faktura {_e(data["number"])}</h1>
-<table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}
+<table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
 <section><h2>Pozycje faktury</h2><table class="{item_class}"><thead><tr><th>Nr</th><th>Opis</th><th>Ilość / jedn.</th><th>Cena netto</th>{discount_header}<th>VAT</th><th>Wartość netto</th>{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table></section>
@@ -1008,6 +1027,8 @@ def render_fa3_html(
     has_discount = any(row["discount"] for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
+    has_annex_15 = any(row.get("annex_15") for row in rows)
+    has_split_payment = bool(data.get("split_payment"))
     discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
     discount_note = f"<p>{DISCOUNT_NOTE}</p>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
@@ -1016,7 +1037,7 @@ def render_fa3_html(
     line_html = "\n".join(
         "<tr>"
         f"<td>{_e(str(row['number']))}</td>"
-        f"<td>{_e(str(row['description']))}{identifiers_html(row)}</td>"
+        f"<td>{_e(str(row['description']))}{identifiers_html(row)}{annex_15_html(row)}</td>"
         f"<td>{_e(str(row['quantity']))} {_e(str(row['unit'])) if row['unit'] else '—'}</td>"
         f"<td>{_e(str(row['unit_net']))} {_e(currency)}</td>"
         + (
@@ -1090,6 +1111,24 @@ def render_fa3_html(
         if data["delivery_date"]
         else ""
     )
+    split_payment_html = (
+        f'<p class="split-payment"><strong>{SPLIT_PAYMENT_LABEL}</strong></p>'
+        if has_split_payment
+        else ""
+    )
+    default_extra_css = ""
+    if has_split_payment:
+        default_extra_css += (
+            "\n.split-payment { display: inline-block; margin: .5rem 0 0; "
+            "padding: .25rem .6rem; border: 1px solid #17324d; "
+            "border-radius: .25rem; background: #eef2f5; color: #17324d; }"
+        )
+    if has_annex_15:
+        default_extra_css += (
+            "\n.annex-15 { display: inline-block; margin-top: 2px; padding: 1px 5px; "
+            "border: 1px solid #17324d; border-radius: 3px; background: #eef2f5; "
+            "color: #17324d; font-weight: 600; }"
+        )
     ksef_number_html = (
         "\n<section><h2>Identyfikacja KSeF</h2><p><strong>Numer KSeF:</strong> "
         f"{_e(ksef_number)}</p></section>"
@@ -1145,11 +1184,11 @@ th {{ background: #eef2f5; }}
 .summary {{ margin: 1.5rem 0 0 auto; max-width: 24rem; }}
 .summary div {{ display: flex; justify-content: space-between; padding: .35rem 0; }}
 @media print {{ body {{ margin: 0; max-width: none; }} }}
-@media (max-width: 600px) {{ .parties {{ grid-template-columns: 1fr; }} table {{ font-size: .85rem; }} th, td {{ padding: .4rem; }} }}
+@media (max-width: 600px) {{ .parties {{ grid-template-columns: 1fr; }} table {{ font-size: .85rem; }} th, td {{ padding: .4rem; }} }}{default_extra_css}
 </style>
 </head>
 <body>
-<header><h1>Faktura</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p></header>{ksef_number_html}{payment_html}
+<header><h1>Faktura</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p>{split_payment_html}</header>{ksef_number_html}{payment_html}
 <div class="parties">
 <section><h2>Sprzedawca</h2><p>{_e(data["seller"])}<br>{seller_address}</p>{seller_extra}</section>
 <section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p>{buyer_extra}</section>

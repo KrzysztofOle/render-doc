@@ -307,6 +307,19 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     assert detail_values.get("Data dostawy lub wykonania usługi", "") == (
         _pl_date(delivery_date) if delivery_date else ""
     )
+    is_split_payment = (
+        _source_text(invoice, "fa:Adnotacje/fa:P_18A", required=False) == "1"
+    )
+    split_payment_nodes = _class_nodes(root, "split-payment")
+    if is_split_payment:
+        assert detail_values.get("Adnotacje") == "Mechanizm podzielonej płatności"
+        assert [node.text for node in split_payment_nodes] == [
+            "Mechanizm podzielonej płatności"
+        ]
+    else:
+        assert "Adnotacje" not in detail_values
+        assert not split_payment_nodes
+        assert "Mechanizm podzielonej płatności" not in root.text
 
     _assert_party(root, source, "Podmiot1", "Sprzedawca")
     _assert_party(root, source, "Podmiot2", "Nabywca")
@@ -338,6 +351,17 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
         )
         rate = _source_text(source_row, "fa:P_12")
         expected_rate = VAT_RATES[rate][0]
+        has_annex_15 = (
+            _source_text(source_row, "fa:P_12_Zal_15", required=False) == "1"
+        )
+        annex_nodes = _class_nodes(cells[1], "annex-15")
+        if has_annex_15:
+            assert [node.text for node in annex_nodes] == ["Załącznik nr 15"]
+        else:
+            assert not annex_nodes
+        for other_index, other_cell in enumerate(cells):
+            if other_index != 1:
+                assert not _class_nodes(other_cell, "annex-15")
         expected = (
             _source_text(source_row, "fa:NrWierszaFa"),
             _source_text(source_row, "fa:P_7")
@@ -345,7 +369,8 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
                 f"{name}: {value}"
                 for name in ("Indeks", "GTIN", "PKWiU")
                 if (value := _source_text(source_row, f"fa:{name}", required=False))
-            ),
+            )
+            + ("Załącznik nr 15" if has_annex_15 else ""),
             _pl_number(_source_text(source_row, "fa:P_8B")),
             _source_text(source_row, "fa:P_8A", required=False) or "—",
             _pl_number(_source_text(source_row, "fa:P_9A")),

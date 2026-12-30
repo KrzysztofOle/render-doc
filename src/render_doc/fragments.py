@@ -22,6 +22,8 @@ DISCOUNT_NOTE = (
 )
 TERMS_TITLE = "Dokumenty i warunki transakcji"
 FOOTER_TITLE = "Stopka faktury"
+SPLIT_PAYMENT_LABEL = "Mechanizm podzielonej płatności"
+ANNEX_15_LABEL = "Załącznik nr 15"
 
 
 def _e(value: object) -> str:
@@ -34,6 +36,13 @@ def identifiers_html(row: dict) -> str:
         f"<br><small>{_e(label)}: {_e(value)}</small>"
         for label, value in row.get("identifiers", ())
     )
+
+
+def annex_15_html(row: dict) -> str:
+    """Render the per-line Annex 15 marker when FaWiersz/P_12_Zal_15=1 is present."""
+    if not row.get("annex_15"):
+        return ""
+    return f'<br><small class="annex-15">{ANNEX_15_LABEL}</small>'
 
 
 def party_extra_html(party: dict, css_class: str = "") -> str:

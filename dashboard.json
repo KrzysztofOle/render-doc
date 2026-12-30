@@ -11,13 +11,13 @@
       "status": "PARTIAL",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01 COMPLETE: model i parser rozszerzone o Adnotacje/P_18A (split_payment) oraz FaWiersz/P_12_Zal_15 (annex_15) z zachowaniem niezależności oznaczeń i ścisłej walidacji pozostałych adnotacji; testy jednostkowe test_mpp_parser.py PASS. Następny krok: CP02 (szablony default/classic/ksef i testy XML-HTML).",
+      "step": "CP01-CP02 COMPLETE: model i parser rozszerzone o Adnotacje/P_18A (split_payment) oraz FaWiersz/P_12_Zal_15 (annex_15) (CP01, 1530ba7); szablony default, classic i ksef rozszerzone o prezentację MPP na poziomie faktury i Załącznik nr 15 na oznaczonych pozycjach + niezależne testy zgodności XML-HTML i mutacyjne + README (CP02, 358 PASS, 1 SKIP, Ruff PASS). Następny krok: CP03 (kwalifikacja w Validation Lab).",
       "depends": [
         "RENDER-DOC-FA3-FX-01"
       ],
-      "issue": "W trakcie realizacji: CP02-CP04 pending.",
+      "issue": "W trakcie realizacji: CP03-CP04 pending.",
       "proposal": false,
-      "evidence": "tests/test_mpp_parser.py"
+      "evidence": "tests/test_mpp_templates.py"
     },
     {
       "id": "RENDER-DOC-FA3-FX-01",
@@ -123,6 +123,14 @@
       "status": "PARTIAL",
       "summary": "CP01: model i parser rozszerzone o Adnotacje/P_18A (split_payment) i FaWiersz/P_12_Zal_15 (annex_15), zachowana niezależność oznaczeń i odrzucanie niepoprawnych/powtórzonych pól; pytest 335 PASS, 1 SKIP, Ruff PASS.",
       "evidence": "tests/test_mpp_parser.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-MPP-01",
+      "status": "PARTIAL",
+      "summary": "CP02: szablony default/classic/ksef rozszerzone o prezentację MPP i Załącznik nr 15, rozszerzone testy XML-HTML i mutacyjne (test_source_html_consistency.py, test_mpp_templates.py), zaktualizowany README; pytest 358 PASS, 1 SKIP, Ruff PASS, kontrola ekranu i wydruku A4 w Chromium i WebKit PASS (0 overflow).",
+      "evidence": "tests/test_mpp_templates.py"
     }
   ]
 }

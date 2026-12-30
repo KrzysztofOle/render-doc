@@ -21,7 +21,9 @@ from render_doc.fragments import (
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     FOOTER_TITLE,
+    SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
+    annex_15_html,
     footers_html,
     identifiers_html,
     party_extra_html,
@@ -283,6 +285,7 @@ def render_ksef_template(
         )
         + "</div></section>"
     )
+    has_split_payment = bool(data.get("split_payment"))
     details = (
         '<section class="section"><h2 class="section-title">Szczegóły faktury</h2>'
         '<div class="details">'
@@ -296,12 +299,19 @@ def render_ksef_template(
             if data["delivery_date"]
             else ""
         )
+        + (
+            '<div><span class="detail-label">Adnotacje</span>'
+            f'<span class="detail-value split-payment">{SPLIT_PAYMENT_LABEL}</span></div>'
+            if has_split_payment
+            else ""
+        )
         + "</div></section>"
     )
     has_line_vat = any(row.get("line_vat") for row in rows)
     has_discount = any(row.get("discount") for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
+    has_annex_15 = any(row.get("annex_15") for row in rows)
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
     cur_suffix = f" ({currency})" if is_fx else ""
     vat_header = (
@@ -358,10 +368,16 @@ def render_ksef_template(
         style += "\n.party-contact { font-size: 10px; }"
     if all_terms:
         style += "\n.terms td:first-child { width: 35%; font-weight: 700; }"
+    if has_annex_15:
+        style += (
+            "\n.annex-15 { display: inline-block; margin-top: 2px; padding: 1px 4px; "
+            "border: 1px solid #8a949e; border-radius: 2px; background: #f6f7fa; "
+            "color: #343a40; font-size: 9px; font-weight: 700; }"
+        )
     line_rows = "".join(
         "<tr>"
         f'<td class="line-index">{_e(row["number"])}</td>'
-        f'<td class="description">{_e(row["description"])}{identifiers_html(row)}</td>'
+        f'<td class="description">{_e(row["description"])}{identifiers_html(row)}{annex_15_html(row)}</td>'
         f'<td class="number">{_e(_pl_decimal(str(row["quantity"])))}</td>'
         f"<td>{_e(row['unit']) if row['unit'] else '—'}</td>"
         f'<td class="number">{_e(_pl_decimal(str(row["unit_net"])))}</td>'

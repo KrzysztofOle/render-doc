@@ -58,8 +58,15 @@ bez przeliczania. W `WarunkiTransakcji` obsługuje także parę `KursUmowny` i
 
 To ograniczony profil, a nie walidator XSD ani pełna obsługa FA(3). Renderer
 prezentuje opcjonalne `P_6` jako osobną datę dostawy lub wykonania usługi,
-zachowując je także wtedy, gdy jest równe `P_1`. Weryfikuje zamknięty zestaw
-nieaktywnych oznaczeń `Adnotacje` poza zwolnieniem. Dla `P_19=1` i pozycji
+zachowując je także wtedy, gdy jest równe `P_1`. W sekcji `Adnotacje` obsługuje
+mechanizm podzielonej płatności (`P_18A=1` wyświetlane jako „Mechanizm podzielonej
+płatności”, `P_18A=2` nieaktywne) oraz na poziomie pozycji opcjonalny znacznik
+załącznika nr 15 (`FaWiersz/P_12_Zal_15=1`, prezentowany jako „Załącznik nr 15”
+wyłącznie przy oznaczonych pozycjach — niezależnie od `P_18A`, bez automatycznego
+wyprowadzania obowiązku MPP z kwoty ani z kategorii towaru). Pozostałe oznaczenia
+`Adnotacje` poza zwolnieniem i `P_18A` (`P_16`, `P_17`, `P_18`, `P_23`,
+`NoweSrodkiTransportu/P_22N`, `PMarzy/P_PMarzyN`) pozostają ściśle weryfikowane
+jako nieaktywne. Dla `P_19=1` i pozycji
 `zw` wyświetla dokładny tekst oraz rodzaj jednej podstawy prawnej `P_19A`,
 `P_19B` lub `P_19C`. Odrzuca pustą podstawę, kilka podstaw i sprzeczny
 znacznik `P_19N`. Dotychczasowy podgląd źródeł z `P_19N=1` pozostaje dostępny.
