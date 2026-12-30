@@ -169,12 +169,14 @@ _EXEMPTION_BASES = {
 }
 
 
-def _validate_annotations(invoice: etree._Element) -> dict[str, str] | None:
+def _validate_annotations(
+    invoice: etree._Element,
+) -> tuple[dict[str, str] | None, bool]:
     annotations = invoice.findall(_qualified(invoice, "Adnotacje"))
     if len(annotations) > 1:
         raise UnsupportedDocumentError("Pole Adnotacje występuje wielokrotnie.")
     if not annotations:
-        return None
+        return None, False
     node = annotations[0]
     _children(
         node,
@@ -189,11 +191,17 @@ def _validate_annotations(invoice: etree._Element) -> dict[str, str] | None:
             "PMarzy",
         },
     )
-    for field in ("P_16", "P_17", "P_18", "P_18A", "P_23"):
+    for field in ("P_16", "P_17", "P_18", "P_23"):
         if _text(node, field) != "2":
             raise UnsupportedDocumentError(
                 f"Obsługiwana jest wyłącznie nieaktywna wartość 2 w polu {field}."
             )
+    split_payment_value = _leaf(node, "P_18A")
+    if split_payment_value not in ("1", "2"):
+        raise UnsupportedDocumentError(
+            "Obsługiwana jest wyłącznie wartość 1 lub 2 w polu P_18A."
+        )
+    split_payment = split_payment_value == "1"
     for group, marker in (("NoweSrodkiTransportu", "P_22N"), ("PMarzy", "P_PMarzyN")):
         child = _one(node, group)
         _children(child, {marker})
@@ -206,7 +214,7 @@ def _validate_annotations(invoice: etree._Element) -> dict[str, str] | None:
     fields = [child for child in exemption if isinstance(child.tag, str)]
     names = [etree.QName(child).localname for child in fields]
     if names == ["P_19N"] and _text(exemption, "P_19N") == "1":
-        return None
+        return None, split_payment
     if (
         len(names) != 2
         or names[0] != "P_19"
@@ -218,7 +226,7 @@ def _validate_annotations(invoice: etree._Element) -> dict[str, str] | None:
     basis = fields[1].text or ""
     if not basis.strip():
         raise UnsupportedDocumentError(f"Pole {names[1]} jest puste.")
-    return {"key": _EXEMPTION_BASES[names[1]], "value": basis}
+    return {"key": _EXEMPTION_BASES[names[1]], "value": basis}, split_payment
 
 
 def _additional_descriptions(
@@ -533,6 +541,7 @@ def _parse_invoice(
                 "P_11",
                 "P_11Vat",
                 "P_12",
+                "P_12_Zal_15",
                 "KursWaluty",
             },
         )
@@ -542,6 +551,13 @@ def _parse_invoice(
                 f"Nieobsługiwana stawka VAT w polu P_12: {source_rate}."
             )
         observed_rates.add(source_rate)
+        annex_15 = False
+        if _present(row, "P_12_Zal_15"):
+            if _leaf(row, "P_12_Zal_15") != "1":
+                raise UnsupportedDocumentError(
+                    "Obsługiwana jest wyłącznie wartość 1 w polu P_12_Zal_15."
+                )
+            annex_15 = True
         line_vat = ""
         if row.findall(_qualified(row, "P_11Vat")):
             if source_rate not in {"23", "8", "5"}:
@@ -585,6 +601,7 @@ def _parse_invoice(
                 ),
                 "delivery_date": line_delivery_date,
                 "exchange_rate": line_exchange_rate,
+                "annex_15": annex_15,
             }
         )
     if not rows:
@@ -596,7 +613,7 @@ def _parse_invoice(
     delivery_date = (
         _fa3_date(invoice, "P_6") if invoice.findall(_qualified(invoice, "P_6")) else ""
     )
-    exemption = _validate_annotations(invoice)
+    exemption, split_payment = _validate_annotations(invoice)
     additional_descriptions = _additional_descriptions(
         invoice, {str(row["number"]) for row in rows}
     )
@@ -668,6 +685,7 @@ def _parse_invoice(
         "terms": terms,
         "contractual_rate": contractual_rate,
         "exchange_rates": exchange_rates,
+        "split_payment": split_payment,
         "footers": _footers(root),
     }
     return data, rows, summary, additional_descriptions
