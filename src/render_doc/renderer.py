@@ -335,64 +335,273 @@ _PAYMENT_FORMS = {
     "7": "Płatność mobilna",
 }
 
+_PARTIAL_PAYMENT_MARKERS = {
+    "1": "Zapłacono w części",
+    "2": "Zapłacono w całości (płatności częściowe)",
+}
 
-def _payment_data(invoice: etree._Element) -> tuple[str, str, str]:
-    payments = invoice.findall(_qualified(invoice, "Platnosc"))
-    if len(payments) > 1:
-        raise UnsupportedDocumentError("Pole Platnosc występuje wielokrotnie.")
-    if not payments:
-        return "", "", ""
+_OWN_BANK_ACCOUNT_TYPES = {
+    "1": "Rachunek banku/SKOK do rozliczeń nabywanych wierzytelności",
+    "2": "Rachunek banku/SKOK do pobrania i przekazania należności",
+    "3": "Rachunek własny banku/SKOK (gospodarka własna)",
+}
 
-    payment = payments[0]
-    _children(payment, {"TerminPlatnosci", "FormaPlatnosci", "RachunekBankowy"})
-    field_order = [
-        etree.QName(child).localname for child in payment if isinstance(child.tag, str)
-    ]
-    if field_order not in (
-        [],
-        ["FormaPlatnosci"],
-        ["RachunekBankowy"],
-        ["FormaPlatnosci", "RachunekBankowy"],
-        ["TerminPlatnosci"],
-        ["TerminPlatnosci", "FormaPlatnosci"],
-        ["TerminPlatnosci", "RachunekBankowy"],
-        ["TerminPlatnosci", "FormaPlatnosci", "RachunekBankowy"],
-    ):
+
+def _integer(parent: etree._Element, name: str) -> str:
+    value = _leaf(parent, name)
+    if not re.fullmatch(r"[-+]?[0-9]+", value):
         raise UnsupportedDocumentError(
-            "Obsługiwany jest co najwyżej jeden TerminPlatnosci, "
-            "FormaPlatnosci i RachunekBankowy w kolejności FA(3)."
+            f"Pole {name} musi zawierać liczbę całkowitą FA(3)."
         )
+    return value
 
-    due_date = ""
-    if "TerminPlatnosci" in field_order:
-        term = _one(payment, "TerminPlatnosci")
-        _children(term, {"Termin"})
-        term_fields = [
-            etree.QName(child).localname for child in term if isinstance(child.tag, str)
-        ]
-        if term_fields not in ([], ["Termin"]):
-            raise UnsupportedDocumentError(
-                "Obsługiwany TerminPlatnosci zawiera najwyżej jedno pole Termin."
-            )
-        if term_fields:
-            due_date = _fa3_date(term, "Termin")
 
-    payment_form = ""
-    if "FormaPlatnosci" in field_order:
-        form_code = _text(payment, "FormaPlatnosci")
+def _parse_payment_method(parent: etree._Element) -> tuple[str, bool, str]:
+    """Parse optional choice FormaPlatnosci OR (PlatnoscInna + OpisPlatnosci)."""
+    has_form = _present(parent, "FormaPlatnosci")
+    has_other = _present(parent, "PlatnoscInna")
+    has_desc = _present(parent, "OpisPlatnosci")
+    if has_form and (has_other or has_desc):
+        raise UnsupportedDocumentError(
+            "Nie można łączyć FormaPlatnosci z PlatnoscInna/OpisPlatnosci."
+        )
+    if has_other != has_desc:
+        raise UnsupportedDocumentError(
+            "Pola PlatnoscInna i OpisPlatnosci muszą występować razem."
+        )
+    if has_form:
+        form_code = _leaf(parent, "FormaPlatnosci")
         try:
-            payment_form = _PAYMENT_FORMS[form_code]
+            return _PAYMENT_FORMS[form_code], False, ""
         except KeyError as exc:
             raise UnsupportedDocumentError(
                 "Nieobsługiwana wartość pola FormaPlatnosci."
             ) from exc
+    if has_other:
+        if _leaf(parent, "PlatnoscInna") != "1":
+            raise UnsupportedDocumentError(
+                "Obsługiwana jest wyłącznie wartość 1 w polu PlatnoscInna."
+            )
+        return "", True, _leaf(parent, "OpisPlatnosci")
+    return "", False, ""
 
-    bank_account = ""
-    if "RachunekBankowy" in field_order:
-        account = _one(payment, "RachunekBankowy")
-        _children(account, {"NrRB"})
-        bank_account = _text(account, "NrRB")
-    return due_date, payment_form, bank_account
+
+def _parse_bank_account(node: etree._Element) -> dict[str, str]:
+    """Parse TRachunekBankowy (RachunekBankowy or RachunekBankowyFaktora)."""
+    allowed_order = [
+        "NrRB",
+        "SWIFT",
+        "RachunekWlasnyBanku",
+        "NazwaBanku",
+        "OpisRachunku",
+    ]
+    _children(node, set(allowed_order))
+    fields = [etree.QName(child).localname for child in node if isinstance(child.tag, str)]
+    if len(fields) != len(set(fields)):
+        raise UnsupportedDocumentError(
+            "Powtórzone pole w elemencie rachunku bankowego."
+        )
+    indices = [allowed_order.index(name) for name in fields]
+    if indices != sorted(indices) or "NrRB" not in fields:
+        raise UnsupportedDocumentError(
+            "Element rachunku bankowego wymaga pola NrRB i kolejności FA(3)."
+        )
+    own_code = _optional(node, "RachunekWlasnyBanku")
+    own_label = ""
+    if own_code:
+        try:
+            own_label = _OWN_BANK_ACCOUNT_TYPES[own_code]
+        except KeyError as exc:
+            raise UnsupportedDocumentError(
+                "Nieobsługiwana wartość pola RachunekWlasnyBanku."
+            ) from exc
+    return {
+        "number": _leaf(node, "NrRB"),
+        "swift": _optional(node, "SWIFT"),
+        "own_bank_account": own_code,
+        "own_bank_account_label": own_label,
+        "bank_name": _optional(node, "NazwaBanku"),
+        "description": _optional(node, "OpisRachunku"),
+    }
+
+
+def _parse_due_term(node: etree._Element) -> dict[str, object]:
+    """Parse TerminPlatnosci containing optional Termin and/or TerminOpis."""
+    _children(node, {"Termin", "TerminOpis"})
+    fields = [etree.QName(child).localname for child in node if isinstance(child.tag, str)]
+    if fields not in ([], ["Termin"], ["TerminOpis"], ["Termin", "TerminOpis"]):
+        raise UnsupportedDocumentError(
+            "TerminPlatnosci obsługuje opcjonalne Termin oraz TerminOpis w kolejności FA(3)."
+        )
+    due_date = _fa3_date(node, "Termin") if "Termin" in fields else ""
+    description: dict[str, str] | None = None
+    if "TerminOpis" in fields:
+        desc_node = _one(node, "TerminOpis")
+        _children(desc_node, {"Ilosc", "Jednostka", "ZdarzeniePoczatkowe"})
+        desc_fields = [
+            etree.QName(child).localname
+            for child in desc_node
+            if isinstance(child.tag, str)
+        ]
+        if desc_fields != ["Ilosc", "Jednostka", "ZdarzeniePoczatkowe"]:
+            raise UnsupportedDocumentError(
+                "TerminOpis wymaga dokładnie pól Ilosc, Jednostka i ZdarzeniePoczatkowe w kolejności FA(3)."
+            )
+        description = {
+            "quantity": _integer(desc_node, "Ilosc"),
+            "unit": _leaf(desc_node, "Jednostka"),
+            "event": _leaf(desc_node, "ZdarzeniePoczatkowe"),
+        }
+    return {"date": due_date, "description": description}
+
+
+def _parse_partial_payment(node: etree._Element) -> dict[str, object]:
+    """Parse one ZaplataCzesciowa entry."""
+    allowed = {
+        "KwotaZaplatyCzesciowej",
+        "DataZaplatyCzesciowej",
+        "FormaPlatnosci",
+        "PlatnoscInna",
+        "OpisPlatnosci",
+    }
+    _children(node, allowed)
+    fields = [etree.QName(child).localname for child in node if isinstance(child.tag, str)]
+    if fields not in (
+        ["KwotaZaplatyCzesciowej", "DataZaplatyCzesciowej"],
+        ["KwotaZaplatyCzesciowej", "DataZaplatyCzesciowej", "FormaPlatnosci"],
+        [
+            "KwotaZaplatyCzesciowej",
+            "DataZaplatyCzesciowej",
+            "PlatnoscInna",
+            "OpisPlatnosci",
+        ],
+    ):
+        raise UnsupportedDocumentError(
+            "ZaplataCzesciowa wymaga KwotaZaplatyCzesciowej, DataZaplatyCzesciowej "
+            "oraz opcjonalnej formy płatności w kolejności FA(3)."
+        )
+    form, other_form, other_desc = _parse_payment_method(node)
+    return {
+        "amount": _decimal(node, "KwotaZaplatyCzesciowej"),
+        "date": _fa3_date(node, "DataZaplatyCzesciowej"),
+        "form": form,
+        "other_form": other_form,
+        "other_description": other_desc,
+    }
+
+
+def _payment_data(invoice: etree._Element) -> dict[str, object] | None:
+    payments = invoice.findall(_qualified(invoice, "Platnosc"))
+    if len(payments) > 1:
+        raise UnsupportedDocumentError("Pole Platnosc występuje wielokrotnie.")
+    if not payments:
+        return None
+
+    payment = payments[0]
+    section_rank = {
+        "Zaplacono": 0,
+        "DataZaplaty": 1,
+        "ZnacznikZaplatyCzesciowej": 0,
+        "ZaplataCzesciowa": 1,
+        "TerminPlatnosci": 2,
+        "FormaPlatnosci": 3,
+        "PlatnoscInna": 3,
+        "OpisPlatnosci": 4,
+        "RachunekBankowy": 5,
+        "RachunekBankowyFaktora": 6,
+    }
+    _children(payment, set(section_rank))
+    field_order = [
+        etree.QName(child).localname for child in payment if isinstance(child.tag, str)
+    ]
+    ranks = [section_rank[name] for name in field_order]
+    if ranks != sorted(ranks):
+        raise UnsupportedDocumentError(
+            "Elementy w sekcji Platnosc muszą występować w kolejności FA(3)."
+        )
+
+    has_paid = _present(payment, "Zaplacono")
+    has_paid_date = _present(payment, "DataZaplaty")
+    has_partial_marker = _present(payment, "ZnacznikZaplatyCzesciowej")
+    partial_nodes = _groups(payment, "ZaplataCzesciowa", limit=100)
+
+    if (has_paid or has_paid_date) and (has_partial_marker or partial_nodes):
+        raise UnsupportedDocumentError(
+            "Nie można łączyć Zaplacono/DataZaplaty z płatnościami częściowymi."
+        )
+    if has_paid != has_paid_date:
+        raise UnsupportedDocumentError(
+            "Pola Zaplacono i DataZaplaty muszą występować razem."
+        )
+    if has_partial_marker != bool(partial_nodes):
+        raise UnsupportedDocumentError(
+            "ZnacznikZaplatyCzesciowej wymaga co najmniej jednego elementu ZaplataCzesciowa."
+        )
+
+    paid = False
+    paid_date = ""
+    if has_paid:
+        if _leaf(payment, "Zaplacono") != "1":
+            raise UnsupportedDocumentError(
+                "Obsługiwana jest wyłącznie wartość 1 w polu Zaplacono."
+            )
+        paid = True
+        paid_date = _fa3_date(payment, "DataZaplaty")
+
+    partial_marker = ""
+    partial_marker_label = ""
+    partial_payments: list[dict[str, object]] = []
+    if has_partial_marker:
+        partial_marker = _leaf(payment, "ZnacznikZaplatyCzesciowej")
+        try:
+            partial_marker_label = _PARTIAL_PAYMENT_MARKERS[partial_marker]
+        except KeyError as exc:
+            raise UnsupportedDocumentError(
+                "Obsługiwana jest wyłącznie wartość 1 lub 2 w polu ZnacznikZaplatyCzesciowej."
+            ) from exc
+        partial_payments = [_parse_partial_payment(node) for node in partial_nodes]
+
+    due_terms = [
+        term
+        for node in _groups(payment, "TerminPlatnosci", limit=100)
+        if (term := _parse_due_term(node))["date"] or term["description"] is not None
+    ]
+    payment_form, other_form, other_description = _parse_payment_method(payment)
+    bank_accounts = [
+        _parse_bank_account(node)
+        for node in _groups(payment, "RachunekBankowy", limit=100)
+    ]
+    factor_accounts = [
+        _parse_bank_account(node)
+        for node in _groups(payment, "RachunekBankowyFaktora", limit=20)
+    ]
+
+    if not any(
+        (
+            paid,
+            partial_payments,
+            due_terms,
+            payment_form,
+            other_form,
+            bank_accounts,
+            factor_accounts,
+        )
+    ):
+        return None
+
+    return {
+        "paid": paid,
+        "paid_date": paid_date,
+        "partial_marker": partial_marker,
+        "partial_marker_label": partial_marker_label,
+        "partial_payments": partial_payments,
+        "due_terms": due_terms,
+        "form": payment_form,
+        "other_form": other_form,
+        "other_description": other_description,
+        "bank_accounts": bank_accounts,
+        "factor_accounts": factor_accounts,
+    }
 
 
 def _address_lines(address: etree._Element) -> list[str]:
@@ -623,7 +832,18 @@ def _parse_invoice(
         if "zw" not in observed_rates:
             raise UnsupportedDocumentError("P_19 wymaga pozycji ze stawką zw.")
         additional_descriptions.insert(0, exemption)
-    payment_due_date, payment_form, bank_account = _payment_data(invoice)
+    payment = _payment_data(invoice)
+    payment_due_date = (
+        str(payment["due_terms"][0]["date"])
+        if payment and payment["due_terms"] and payment["due_terms"][0]["date"]
+        else ""
+    )
+    payment_form = str(payment["form"]) if payment else ""
+    bank_account = (
+        str(payment["bank_accounts"][0]["number"])
+        if payment and payment["bank_accounts"]
+        else ""
+    )
     summary: list[dict[str, str | None]] = []
     for code, (label, net_field, tax_field, tax_pln_field) in _VAT_RATES.items():
         has_net = _present(invoice, net_field)
@@ -682,6 +902,7 @@ def _parse_invoice(
         "payment_due_date": payment_due_date,
         "payment_form": payment_form,
         "bank_account": bank_account,
+        "payment": payment,
         "seller_extra": seller_extra,
         "buyer_extra": buyer_extra,
         "terms": terms,

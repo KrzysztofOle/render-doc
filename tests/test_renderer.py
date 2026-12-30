@@ -330,11 +330,8 @@ def test_renders_exempt_sales_with_multiple_rates_and_bank_account(
     "account_xml",
     [
         "<RachunekBankowy/>",
-        "<RachunekBankowy><NrRB>1234567890</NrRB><SWIFT>ABC</SWIFT></RachunekBankowy>",
-        (
-            "<RachunekBankowy><NrRB>1234567890</NrRB></RachunekBankowy>"
-            "<RachunekBankowy><NrRB>0987654321</NrRB></RachunekBankowy>"
-        ),
+        "<RachunekBankowy><NrRB>1234567890</NrRB><NieznanePole>X</NieznanePole></RachunekBankowy>",
+        "<RachunekBankowy><SWIFT>WBKPPLPP</SWIFT><NrRB>1234567890</NrRB></RachunekBankowy>",
     ],
 )
 def test_unsupported_bank_account_variants_are_rejected(
@@ -371,8 +368,8 @@ def test_invalid_payment_term_date_is_rejected(invoice_xml: bytes, value: str) -
             "<TerminOpis><Ilosc>14</Ilosc></TerminOpis></TerminPlatnosci>"
         ),
         (
-            "<TerminPlatnosci><Termin>2026-11-02</Termin></TerminPlatnosci>"
-            "<TerminPlatnosci><Termin>2026-11-03</Termin></TerminPlatnosci>"
+            "<Skonto><WarunkiSkonta>7 dni</WarunkiSkonta>"
+            "<WysokoscSkonta>2%</WysokoscSkonta></Skonto>"
         ),
         (
             "<FormaPlatnosci>6</FormaPlatnosci>"
