@@ -3,19 +3,19 @@
   "project": "render-doc",
   "updated": "2026-12-30",
   "source": "README.md",
-  "next": "RENDER-DOC-FA3-FX-01",
+  "next": null,
   "tasks": [
     {
       "id": "RENDER-DOC-FA3-FX-01",
       "title": "Obsługa faktur walutowych FA(3) i automatyczna kwalifikacja renderera",
-      "status": "PARTIAL",
+      "status": "PASS",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01-CP02 COMPLETE: model/parser FX + ADR-036 (CP01, 30b6749) oraz prezentacja FX we wszystkich 3 szablonach (default, classic, ksef), testy XML-HTML + mutacyjne (308 PASS, 1 SKIP, Ruff PASS), weryfikacja Chromium + WebKit + wydruk A4 (15/15 widoków, 0 overflow), aktualizacja README. Kolejny krok: CP03 (Validation Lab).",
+      "step": "CP01-CP04 COMPLETE: model/parser FX + ADR-036 (CP01, 30b6749), szablony default/classic/ksef + testy XML-HTML/mutacyjne + README (CP02, 383fee1/30dd114; 308 PASS, 1 SKIP, Ruff PASS; Chromium+WebKit+A4 15/15 0 overflow), kwalifikacja Validation Lab dev vs pinned (CP03-CP04: 126 renderowań, 78 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +36 COVERAGE_INCREASED dla 1 historycznej EUR + 11/12 FX x 3 szablony, 0 regresji PLN; GUI/porównanie Chromium+WebKit PASS). Bez publikacji pakietu ani zmiany pinned.",
       "depends": [
         "RENDER-FA3-OPTIONAL-FIELDS"
       ],
-      "issue": "CP03 (Validation Lab) i CP04 (kwalifikacja końcowa) w toku.",
+      "issue": "Świadomie nieobsługiwane poza profilem: FA3-FX-012.fx-eur-oss (OSS/BrakID) i FA3-VAT-018.vat-annex-15 (MPP). KB-Central PENDING.",
       "proposal": false,
       "evidence": "docs/fx-fa3-coverage-matrix_PL.md"
     },
@@ -93,6 +93,14 @@
       "status": "PARTIAL",
       "summary": "CP02: szablony default/classic/ksef z obsługą FX (waluty, KursWaluty, P_6A, VAT w PLN P_14_*W, KursUmowny), testy XML-HTML i mutacyjne (308 PASS, 1 SKIP, Ruff PASS), Chromium+WebKit+A4 15/15 widoków 0 overflow.",
       "evidence": "tests/test_fx_templates.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-FX-01",
+      "status": "PASS",
+      "summary": "CP04 COMPLETE: pełna kwalifikacja FX (308 PASS, 1 SKIP, Ruff PASS; Validation Lab 126 renderowań: 78 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +36 COVERAGE_INCREASED vs pinned, 0 regresji PLN; GUI/porównanie Chromium+WebKit PASS). Bez publikacji pakietu; KB-Central PENDING.",
+      "evidence": "docs/fx-fa3-coverage-matrix_PL.md"
     }
   ]
 }
