@@ -1,5 +1,7 @@
 # Macierz pokrycia płatności FA(3) w render-doc (`RENDER-DOC-FA3-PAYMENT-01`)
 
+> **Migawka historyczna (stan z etapu `RENDER-DOC-FA3-PAYMENT-01`, 2026-12-30).** Późniejsze zadania rozszerzyły `render-doc dev` o obsługę `KOR`, `ZAL`, `ROZ`, OSS, marży, akcyzy i stawek historycznych. `Skonto`, `LinkDoPlatnosci` i `IPKSeF` nadal pozostają odrzucane. Aktualny zakres opisuje [README](../README.md).
+
 Dokument określa mapowanie struktury `Fa/Platnosc` ze schematu XSD FA(3) (`v1-0E`, `schemat_FA(3)_v1-0E.xsd`) na model i prezentację `render-doc` (tryb `dev`), wraz z istniejącymi scenariuszami z katalogu 65 definicji oraz świadomymi ograniczeniami.
 
 ## 1. Macierz elementów XSD `Fa/Platnosc`

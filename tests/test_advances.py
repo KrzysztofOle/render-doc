@@ -314,3 +314,87 @@ def test_adv_rejects_invalid_structures(kwargs: dict, error_fragment: str) -> No
     xml = _make_fa3(**kwargs)
     with pytest.raises(UnsupportedDocumentError, match=error_fragment):
         render_fa3_html(xml)
+
+
+UNSUPPORTED_ORDER_LINE_FIELDS = (
+    ("UU_IDZ", "uuid-123"),
+    ("IndeksZ", "IND-01"),
+    ("GTINZ", "05901234567890"),
+    ("PKWiUZ", "62.01.11.0"),
+    ("CNZ", "84713000"),
+    ("PKOBZ", "1220"),
+    ("P_12Z_XII", "19"),
+    ("P_12Z_Zal_15", "1"),
+    ("GTUZ", "GTU_12"),
+    ("ProceduraZ", "TT_D"),
+    ("KwotaAkcyzyZ", "12.50"),
+    ("StanPrzedZ", "1"),
+)
+
+
+@pytest.mark.parametrize(("tag", "value"), UNSUPPORTED_ORDER_LINE_FIELDS)
+def test_zal_rejects_unsupported_order_line_fields(tag: str, value: str) -> None:
+    """Fail-closed: all 12 unrendered ZamowienieWiersz fields must raise explicitly."""
+    xml = _make_fa3(
+        invoice_type="ZAL",
+        number="FA/ZAL/UNSUPPORTED/2026",
+        extra_fa=(
+            "<Zamowienie>"
+            "<WartoscZamowienia>1000.00</WartoscZamowienia>"
+            "<ZamowienieWiersz>"
+            "<NrWierszaZam>1</NrWierszaZam>"
+            "<P_7Z>Wdrozenie systemu ERP</P_7Z>"
+            f"<{tag}>{value}</{tag}>"
+            "<P_8AZ>usl.</P_8AZ>"
+            "<P_8BZ>1</P_8BZ>"
+            "<P_9AZ>813.01</P_9AZ>"
+            "<P_11NettoZ>813.01</P_11NettoZ>"
+            "<P_11VatZ>186.99</P_11VatZ>"
+            "<P_12Z>23</P_12Z>"
+            "</ZamowienieWiersz>"
+            "</Zamowienie>"
+        ),
+        lines="",
+    )
+    with pytest.raises(UnsupportedDocumentError, match=tag):
+        render_fa3_html(xml)
+
+
+@pytest.mark.parametrize(
+    ("invoice_type", "extra_fa"),
+    [
+        ("VAT", ""),
+        (
+            "ZAL",
+            "<ZaliczkaCzesciowa><P_6Z>2026-12-30</P_6Z><P_15Z>151.29</P_15Z></ZaliczkaCzesciowa>",
+        ),
+        (
+            "ROZ",
+            "<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN><NrFaZaliczkowej>FA/ZAL/1</NrFaZaliczkowej></FakturaZaliczkowa>"
+            "<Rozliczenie><DoZaplaty>100.00</DoZaplaty></Rozliczenie>",
+        ),
+        (
+            "ROZ",
+            "<FakturaZaliczkowa><NrKSeFZN>1</NrKSeFZN><NrFaZaliczkowej>FA/ZAL/2</NrFaZaliczkowej></FakturaZaliczkowa>"
+            "<Rozliczenie><DoRozliczenia>20.00</DoRozliczenia></Rozliczenie>",
+        ),
+        (
+            "KOR",
+            "<PrzyczynaKorekty>Korekta testowa</PrzyczynaKorekty>"
+            "<DaneFaKorygowanej><DataWystFaKorygowanej>2026-12-01</DataWystFaKorygowanej>"
+            "<NrFaKorygowanej>FA/1</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>",
+        ),
+    ],
+)
+def test_classic_uses_unambiguous_p15_label(invoice_type: str, extra_fa: str) -> None:
+    """AUDIT-F02: classic template must label P_15 as 'Kwota należności ogółem'."""
+    xml = _make_fa3(invoice_type=invoice_type, extra_fa=extra_fa)
+    html = render_fa3_html(xml, template="classic")
+    assert "Kwota należności ogółem: 151,29 PLN" in html
+    assert '<p class="due"><strong>Do zapłaty:' not in html
+    if "<DoZaplaty>" in extra_fa:
+        assert "<th>Do zapłaty</th>" in html
+        assert "100,00 PLN" in html
+    if "<DoRozliczenia>" in extra_fa:
+        assert "<th>Do rozliczenia / zwrotu</th>" in html
+        assert "20,00 PLN" in html

@@ -563,25 +563,13 @@ def _parse_order(invoice: etree._Element) -> dict[str, object] | None:
             row,
             {
                 "NrWierszaZam",
-                "UU_IDZ",
                 "P_7Z",
-                "IndeksZ",
-                "GTINZ",
-                "PKWiUZ",
-                "CNZ",
-                "PKOBZ",
                 "P_8AZ",
                 "P_8BZ",
                 "P_9AZ",
                 "P_11NettoZ",
                 "P_11VatZ",
                 "P_12Z",
-                "P_12Z_XII",
-                "P_12Z_Zal_15",
-                "GTUZ",
-                "ProceduraZ",
-                "KwotaAkcyzyZ",
-                "StanPrzedZ",
             },
         )
         raw_rate = _optional(row, "P_12Z")
@@ -2108,7 +2096,7 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
 {items_section}
 <section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table>{margin_summary_note}{excise_summary_note}</section>
-<p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{settlement_html}{extra}</body></html>
+<p class="due"><strong>Kwota należności ogółem: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{settlement_html}{extra}</body></html>
 """
 
 

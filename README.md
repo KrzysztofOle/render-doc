@@ -28,10 +28,10 @@ osobnej kwalifikacji, jeśli ma zostać użyty jako `DKF_Html` Optimy.
 Obsługiwany profil obejmuje dokument z nagłówkiem FA(3), podstawową fakturę
 `RodzajFaktury=VAT`, fakturę korygującą `RodzajFaktury=KOR`, zaliczkową `RodzajFaktury=ZAL` oraz rozliczeniową `RodzajFaktury=ROZ`, walutę PLN oraz waluty obce ISO 4217 (`TKodWaluty`,
 w szczególności EUR i USD) oraz wiele pozycji ze stawkami VAT 23%, 22%, 8%, 7%, 5%, 4%, 3%,
-0%, `zw` (sprzedaż zwolniona), `np I` (poza terytorium kraju), `np II` (art. 100 ust. 1 pkt 4)
-oraz `oo` (odwrotne obciążenie). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
-krajowa), `0 WDT` (wewnątrzwspólnotowa dostawa towarów) i `0 EX` (eksport); inne
-oznaczenia (w tym OSS `P_12_XII`) są odrzucane. Wyświetla numer
+0%, `zw` (sprzedaż zwolniona), `np I` (poza terytorium kraju), `np II` (art. 100 ust. 1 pkt 4),
+`oo` (odwrotne obciążenie) oraz procedurę OSS (`P_12_XII`, `P_13_5` i opcjonalne `P_14_5`
+w walucie źródłowej bez przeliczania). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
+krajowa), `0 WDT` (wewnątrzwspólnotowa dostawa towarów) i `0 EX` (eksport). Wyświetla numer
 `P_2`, datę wystawienia `P_1`, nazwę oraz identyfikatory podatkowe stron z `Podmiot1`
 i `Podmiot2`:
 - `Podmiot1`: `NIP` oraz opcjonalny `PrefiksPodatnika` (kody UE `TKodyKrajowUE`,
@@ -60,15 +60,18 @@ duplikatów i braków (`—`). Kandydat po 0.4.0 pokazuje także opcjonalne
 trzech szablonach; brak pola pozostaje pustą informacją (—), bez wyliczania.
 Kwoty grup i P_15 pochodzą ze źródła. Nie jest to walidacja arytmetyczna ani
 kwalifikacja DKF. Testy kandydata należy uruchomić przed wydaniem/adopcją.
-Podsumowanie pokazuje netto i VAT w walucie faktury z pól
-`P_13_1`/`P_14_1` (23%), `P_13_2`/`P_14_2` (8%) i `P_13_3`/`P_14_3` (5%) oraz — dla
+Podsumowanie pokazuje netto i VAT w walucie faktury z grup wspólnych FA(3)
+`P_13_1`/`P_14_1` (23%/22%), `P_13_2`/`P_14_2` (8%/7%), `P_13_3`/`P_14_3` (5%) i `P_13_4`/`P_14_4` (4%/3%),
+a także `P_13_5` / opcjonalne `P_14_5` (OSS) oraz — dla
 faktur w walucie obcej — źródłowe kwoty VAT w PLN z opcjonalnych pól `P_14_1W`,
-`P_14_2W`, `P_14_3W` (zabronionych dla PLN, nigdy nieprzeliczanych i nieuzupełnianych
-zerem). Dla wariantów 0% pokazuje netto z `P_13_6_1`, `P_13_6_2` i `P_13_6_3`; dla
-`zw` pokazuje sprzedaż zwolnioną z `P_13_7`. FA(3) nie definiuje dla tych
+`P_14_2W`, `P_14_3W`, `P_14_4W` (zabronionych dla PLN, nigdy nieprzeliczanych i nieuzupełnianych
+zerem). Dla wariantów 0%, `zw`, `np I`, `np II`, `oo` i procedury marży pokazuje wartości z
+`P_13_6_1..3`, `P_13_7`, `P_13_8`, `P_13_9`, `P_13_10`, `P_13_11`. FA(3) nie definiuje dla tych
 kategorii sumarycznych pól VAT. Należność ogółem jest prezentowana z `P_15`
-bez przeliczania. W `WarunkiTransakcji` obsługuje także parę `KursUmowny` i
-`WalutaUmowna` jako osobny wiersz kursu umownego. Szczegóły i macierz scenariuszy:
+bez przeliczania. W pozycjach obsługiwana jest opcjonalna kwota akcyzy `FaWiersz/KwotaAkcyzy`
+oraz znacznik `Fa/ZwrotAkcyzy=1` (bez podwójnego doliczania i bez przeliczania waluty).
+W `WarunkiTransakcji` obsługuje także parę `KursUmowny` i
+`WalutaUmowna` jako osobny wiersz kursu umownego. Szczegóły historycznego etapu FX:
 [macierz pokrycia FX](docs/fx-fa3-coverage-matrix_PL.md).
 
 To ograniczony profil, a nie walidator XSD ani pełna obsługa FA(3). Renderer
@@ -78,9 +81,11 @@ mechanizm podzielonej płatności (`P_18A=1` wyświetlane jako „Mechanizm podz
 płatności”, `P_18A=2` nieaktywne) oraz na poziomie pozycji opcjonalny znacznik
 załącznika nr 15 (`FaWiersz/P_12_Zal_15=1`, prezentowany jako „Załącznik nr 15”
 wyłącznie przy oznaczonych pozycjach — niezależnie od `P_18A`, bez automatycznego
-wyprowadzania obowiązku MPP z kwoty ani z kategorii towaru). Pozostałe oznaczenia
-`Adnotacje` poza zwolnieniem i `P_18A` (`P_16`, `P_17`, `P_18`, `P_23`,
-`NoweSrodkiTransportu/P_22N`, `PMarzy/P_PMarzyN`) pozostają ściśle weryfikowane
+wyprowadzania obowiązku MPP z kwoty ani z kategorii towaru). W `Adnotacje` obsługiwane
+są ponadto odwrotne obciążenie (`P_18=1`), procedura marży (`PMarzy` z podtypami
+`P_PMarzy_2`, `P_PMarzy_3_1`, `P_PMarzy_3_2`, `P_PMarzy_3_3`) oraz zwolnienie (`P_19=1` z
+podstawą `P_19A`, `P_19B` lub `P_19C`). Pozostałe oznaczenia `Adnotacje`
+(`P_16`, `P_17`, `P_23`, `NoweSrodkiTransportu/P_22N`) pozostają ściśle weryfikowane
 jako nieaktywne. Dla `P_19=1` i pozycji
 `zw` wyświetla dokładny tekst oraz rodzaj jednej podstawy prawnej `P_19A`,
 `P_19B` lub `P_19C`. Odrzuca pustą podstawę, kilka podstaw i sprzeczny
@@ -113,15 +118,19 @@ Elementy korekty są odrzucane na zwykłych fakturach `VAT`.
 Dla faktur zaliczkowych (`RodzajFaktury=ZAL`) i rozliczeniowych (`RodzajFaktury=ROZ`)
 obsługiwane są elementy `ZaliczkaCzesciowa` (`P_6Z`, `P_15Z`, opcjonalny `KursWalutyZW`),
 `FakturaZaliczkowa` (`NrKSeFFaZaliczkowej` albo `NrKSeFZN=1` + `NrFaZaliczkowej`),
-`Zamowienie` (`WartoscZamowienia` i `ZamowienieWiersz`, w tym dla `ZAL`/`ROZ` bez `FaWiersz`)
+`Zamowienie` (`WartoscZamowienia` i `ZamowienieWiersz` — obsługiwane pola:
+`NrWierszaZam`, `P_7Z`, `P_8AZ`, `P_8BZ`, `P_9AZ`, `P_11NettoZ`, `P_11VatZ`, `P_12Z`;
+nieobsługiwane pola `*Z`, w tym `UU_IDZ`, `IndeksZ`, `GTINZ`, `PKWiUZ`, `CNZ`, `PKOBZ`,
+`P_12Z_XII`, `P_12Z_Zal_15`, `GTUZ`, `ProceduraZ`, `KwotaAkcyzyZ`, `StanPrzedZ`, są
+jawnie odrzucane błędem `UnsupportedDocumentError`, w tym dla `ZAL`/`ROZ` bez `FaWiersz`)
 oraz `Rozliczenie` (`Obciazenia`, `SumaObciazen`, `Odliczenia`, `SumaOdliczen`,
 `DoZaplaty` albo `DoRozliczenia`), bez samodzielnego wyliczania brakujących kwot i bez
 dublowania zaliczek jako nowej sprzedaży w `P_15`. Elementy zaliczek/rozliczenia są
 odrzucane na fakturach `VAT` i `KOR`.
 Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, pozostałe rodzaje faktury (`UPR`, `KOR_ZAL`, `KOR_ROZ`),
-procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), nieprawidłowe kombinacje identyfikatorów
-nabywcy, dodatkowe pola i warianty, które
-mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur uproszczonych, marży, `Podmiot1K`/`Podmiot2K`, akcyzy (`KwotaAkcyzy`), ryczałtu taksówek (`P_14_4W`)
+nieprawidłowe kombinacje identyfikatorów nabywcy, dodatkowe pola i warianty, które
+mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur uproszczonych, `Podmiot1K`/`Podmiot2K`,
+`Podmiot3`, `PodmiotUpowazniony`, `Zalacznik`, `OkresFa`, `Skonto`, `LinkDoPlatnosci`, `IPKSeF`, `Stopka/Rejestry`
 ani kategorii VAT poza wskazanymi powyżej. Pola dodane w 0.5.0 opisuje
 [macierz](docs/release-0.5.0_PL.md). Pozostałe struktury KSeF i warianty danych dodatkowych są odrzucane.
 HTML jest samowystarczalny, używa osadzonego CSS, nie zawiera JavaScriptu ani zasobów
@@ -184,7 +193,9 @@ techniczną stopkę z wersją pakietu `render-doc`, faktycznie użytym szablonem
 strukturą wejściową `KSeF FA(3)`. Stopka jest widoczna w HTML i na wydruku,
 nie należy do faktury i nie zmienia parsera, walidacji ani obliczeń.
 Kolumna brutto według stawki jest informacyjną sumą netto i VAT z XML
-(dla stawki 0% i zw równa netto); należność ogółem pochodzi z `P_15`.
+(dla stawki 0%, `zw`, `np`, `oo` i marży równa wartości z XML; dla OSS bez opcjonalnego `P_14_5` pokazuje `—`); należność ogółem pochodzi z `P_15`.
+Wszystkie trzy szablony używają tej samej etykiety `Kwota należności ogółem` dla `P_15` (oddzielnie od `Rozliczenie/DoZaplaty` i `DoRozliczenia`).
+Zamierzone różnice formatowania między szablonami: `default` używa kropki dziesiętnej i dat ISO (`YYYY-MM-DD`), `classic` formatu PL (`1 000,00`) i dat ISO, a `ksef` formatu PL, dat `DD.MM.YYYY` oraz zawsze jawnie pokazuje walutę (także dla PLN).
 Szablon `ksef` może wygenerować lokalnie QR **KOD I** i klikalny URL,
 ale wyłącznie po jawnym przekazaniu metadanych przyjętej faktury:
 `KsefVerification(environment="TEST"|"DEMO"|"PROD", ksef_number=...)`.
@@ -278,8 +289,9 @@ python -m pytest -q tests/test_source_html_consistency.py
 
 PASS dotyczy sześciu wersjonowanych syntetycznych fixture'ów i wskazanych
 asercji; nie jest walidacją XSD ani dowodem kompletności dla wszystkich
-faktur FA(3). Korekty, zaliczki i pozostałe nieobsługiwane struktury nadal są
-odrzucane. Kontrola treści HTML nie kwalifikuje pola `DKF_Html` w Optimie.
+faktur FA(3). Nieobsługiwane typy (`UPR`, `KOR_ZAL`, `KOR_ROZ`) oraz pozostałe
+nieobsługiwane struktury (w tym 12 nieparsowanych pól `ZamowienieWiersz`) są
+jawnie odrzucane (`UnsupportedDocumentError`). Kontrola treści HTML nie kwalifikuje pola `DKF_Html` w Optimie.
 
 Pojedynczą lokalną parę można sprawdzić prywatnym narzędziem QA z katalogu
 repozytorium (PowerShell i inne powłoki używają tej samej składni):

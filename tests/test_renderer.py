@@ -130,7 +130,7 @@ def test_classic_template_preserves_legacy_default_and_is_deterministic(
     assert "font: 14px Arial" in classic
     assert "@page { size: A4; margin: 12mm; }" in classic
     assert "Numer KSeF:</strong> SYNTHETIC-12345678901234567890" in classic
-    assert "Podsumowanie VAT" in classic and "Do zapłaty: 123,00 PLN" in classic
+    assert "Podsumowanie VAT" in classic and "Kwota należności ogółem: 123,00 PLN" in classic
     assert "grid-template-columns" not in classic and "display: flex" not in classic
 
 

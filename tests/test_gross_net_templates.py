@@ -28,8 +28,10 @@ TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from test_gross_net_parser import _build_lines_xml
-from test_source_html_consistency import assert_supported_source_matches_ksef_html
+from test_gross_net_parser import _build_lines_xml  # noqa: E402
+from test_source_html_consistency import (  # noqa: E402
+    assert_supported_source_matches_ksef_html,
+)
 
 TEMPLATES = ("default", "classic", "ksef")
 

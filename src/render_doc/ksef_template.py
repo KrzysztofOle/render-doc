@@ -153,7 +153,10 @@ def _gross_by_rate(entry: dict[str, str | None]) -> str:
     if net is None:
         return "—"
     if tax is None:
-        # The restricted parser accepts missing tax only for 0% or exempt sales.
+        if entry.get("kind") == "oss":
+            # Optional P_14_5 is missing; do not display net amount as gross.
+            return "—"
+        # Missing tax occurs only for 0%, exempt, non-taxable, reverse charge, or margin.
         return _pl_decimal(net)
     precision = max(
         0,
@@ -504,7 +507,7 @@ def render_ksef_template(
     item_class = "items line-vat-items" if has_line_vat else "items"
     if has_discount:
         item_class += " discount-items"
-    if has_line_date or has_line_rate or has_extra_gn or has_excise:
+    if has_line_date or has_line_rate or has_extra_gn or has_excise or has_before_correction:
         item_class += " fx-items"
     discount_header = (
         f'<th class="col-discount number">{DISCOUNT_HEADER}{cur_suffix}</th>'
@@ -715,7 +718,9 @@ def render_ksef_template(
         f"<tbody>{vat_rows}</tbody></table></div>"
         '<p class="footnote" style="font-size:9px">'
         "* Brutto według stawki obliczono informacyjnie z wartości netto i VAT z XML; "
-        f"dla stawek 0%, zw, nie podlega, odwrotne obciążenie i procedury marży jest równe wartości z XML. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}{margin_note}{excise_note}"
+        "dla stawek 0%, zw, nie podlega, odwrotne obciążenie i procedury marży pokazuje wartość z XML; "
+        "dla OSS bez opcjonalnego P_14_5 wyświetla „—” (nie traktuje netto jako brutto i nie wylicza brakującego VAT). "
+        f"Suma należności pochodzi bezpośrednio z P_15.{vat_pln_note}{margin_note}{excise_note}"
         "</p>"
         '<div class="amount-due"><span>Kwota należności ogółem:</span>'
         f"<strong>{_e(_pl_decimal(str(data['gross'])))} {currency}</strong></div>"

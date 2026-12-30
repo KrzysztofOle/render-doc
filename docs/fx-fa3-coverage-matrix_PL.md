@@ -1,5 +1,7 @@
 # Macierz pokrycia faktur walutowych FA(3) — `RENDER-DOC-FA3-FX-01`
 
+> **Migawka historyczna (stan z etapu `RENDER-DOC-FA3-FX-01`, 2026-12-30).** Późniejsze zadania rozszerzyły `render-doc dev` m.in. o obsługę OSS (`P_12_XII`, `P_13_5`/`P_14_5`), `BrakID`, marży, akcyzy, stawek historycznych (`22`/`7`/`4`/`3`), `KOR`, `ZAL` i `ROZ`. Aktualny zakres opisuje [README](../README.md).
+
 - **Data ustalenia:** 2026-12-30
 - **Podstawa:** wyniki kwalifikacji `VALIDATION-LAB-OFFLINE-QUALIFICATION-02` (65/65 FA(3) PASS), oficjalny schemat `schemat_FA(3)_v1-0E.xsd` oraz `ADR-036` (zachowanie wielu kursów walutowych i dat).
 - **Zakres profilu `render-doc` (tryb `dev`):** podstawowa faktura `RodzajFaktury=VAT` w walucie PLN lub walucie obcej ISO 4217 (`TKodWaluty`, w szczególności EUR i USD) z dotychczas obsługiwanymi stawkami VAT (`23`, `8`, `5`, `0 KR`, `0 WDT`, `0 EX`, `zw`).

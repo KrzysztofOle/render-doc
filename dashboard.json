@@ -20,6 +20,20 @@
       "evidence": "tests/test_excise.py"
     },
     {
+      "id": "RENDER-DOC-FA3-OSS-MARGIN-01",
+      "title": "Obsługa procedury OSS (P_12_XII, P_13_5/P_14_5) i marży (PMarzy, P_13_11) w render-doc",
+      "status": "PASS",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "COMPLETE: obsługa OSS (P_12_XII, P_13_5 i opcjonalne P_14_5 w walucie źródłowej bez przeliczania), procedury marży (PMarzy z podtypami P_PMarzy_2/3_1/3_2/3_3 i P_13_11) oraz mieszanych grup z OSS i marżą we wszystkich 3 szablonach default/classic/ksef. pytest 574 PASS/1 SKIP, Ruff PASS na zmienionych plikach; kwalifikacja MCP RENDERER-REGRESS-20261230-195421-2B3262 (74 dok., 444/444 prób): dev 73/74 (98,65%) dla każdego szablonu (219/222 PASS, 3 UNSUPPORTED_EXPECTED, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 336/336 semantycznych PASS w tym annotations 54/54, 9 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-192710-AF0D61); pinned 0.5.0 bez zmian (39/74 = 52,70%).",
+      "depends": [
+        "RENDER-DOC-FA3-TAX-RATES-01"
+      ],
+      "issue": "Poza zakresem na tym etapie: KwotaAkcyzy (calc-excise). KB-Central PENDING.",
+      "proposal": false,
+      "evidence": "tests/test_oss_margin.py"
+    },
+    {
       "id": "RENDER-DOC-FA3-TAX-RATES-01",
       "title": "Obsługa historycznych, specjalnych i mieszanych stawek podatkowych FA(3) (22/7/4/3, oo, np I, np II, mix-22-23)",
       "status": "PASS",
@@ -317,6 +331,14 @@
       "status": "PASS",
       "summary": "COMPLETE: dodano obsługę stawek historycznych 22%, 7%, 4%, 3%, specjalnych oo (P_13_10), np I (P_13_8), np II (P_13_9), mieszanych grup FA(3) (23/22, 8/7, 4/3) oraz Adnotacje/P_18=1 we wszystkich 3 szablonach default/classic/ksef. pytest 542 PASS, 1 SKIP; Ruff PASS na zmienionych plikach. Kwalifikacja MCP RENDERER-REGRESS-20261230-192710-AF0D61: dev 70/74 (94,59%) per szablon, 210/222 PASS, 12 UNSUPPORTED_EXPECTED (vat-oss, fx-eur-oss, calc-excise, mix-all-groups wg decyzji właściciela), 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 24 COVERAGE_INCREASED, 0 regresji vs RENDERER-REGRESS-20261230-190944-D17D2C; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
       "evidence": "tests/test_tax_rates.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-OSS-MARGIN-01",
+      "status": "PASS",
+      "summary": "COMPLETE: uzupełniony wpis dla historycznie zakończonego zadania OSS i marży (commit 4e133a8, 574 PASS, 1 SKIP). Kwalifikacja MCP RENDERER-REGRESS-20261230-195421-2B3262: dev 73/74 (98,65%) per szablon, 219/222 PASS, 3 UNSUPPORTED_EXPECTED, 0 regresji; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
+      "evidence": "tests/test_oss_margin.py"
     },
     {
       "date": "2026-12-30",
