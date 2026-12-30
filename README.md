@@ -72,11 +72,21 @@ jako nieaktywne. Dla `P_19=1` i pozycji
 znacznik `P_19N`. Dotychczasowy podgląd źródeł z `P_19N=1` pozostaje dostępny.
 Renderer prezentuje wpisy `DodatkowyOpis`
 złożone z `Klucz` i `Wartosc`, opcjonalnie z `NrWiersza` wskazującym istniejącą pozycję.
-W `Platnosc` obsługuje opcjonalny pojedynczy `TerminPlatnosci` z opcjonalnym
-polem `Termin`. Opcjonalne `FormaPlatnosci` (kody od `1` do `7`) i pojedynczy
-`RachunekBankowy` z wymaganym `NrRB` są prezentowane niezależnie od terminu,
-w kolejności FA(3). Brak daty nie powoduje podstawienia innej daty. Terminy wielokrotne,
-`TerminOpis`, dodatkowe pola rachunku i pozostałe warianty płatności są odrzucane.
+W `Platnosc` obsługuje pełny zadeklarowany profil płatności FA(3) w kolejności XSD:
+informację o dokonanej zapłacie (`Zaplacono=1` + `DataZaplaty`), oznaczenie i listę
+płatności częściowych (`ZnacznikZaplatyCzesciowej` 1/2 + `ZaplataCzesciowa` 1..100
+z kwotą, datą i opcjonalną formą płatności — bez utożsamiania z zaliczką i bez
+wyliczania pozostałego salda), wiele terminów płatności (`TerminPlatnosci` 0..100
+z opcjonalnym `Termin` i/lub `TerminOpis`: `Ilosc`/`Jednostka`/`ZdarzeniePoczatkowe`,
+bez podstawiania daty wystawienia i bez wyliczania daty z opisu), formy płatności
+`FormaPlatnosci` (kody `1`–`7`) albo opisową formę `PlatnoscInna=1` + `OpisPlatnosci`,
+wiele rachunków bankowych sprzedawcy (`RachunekBankowy` 0..100) oraz rachunki faktora
+(`RachunekBankowyFaktora` 0..20) z pełnymi szczegółami `TRachunekBankowy` (`NrRB`,
+`SWIFT`, `RachunekWlasnyBanku`, `NazwaBanku`, `OpisRachunku`). Zachowuje kolejność
+źródłową, duplikaty oraz zwarty wygląd dla zwykłych faktur z pojedynczym terminem i
+rachunkiem. `Skonto`, `LinkDoPlatnosci` i `IPKSeF` pozostają poza zakresem i są
+odrzucane (`UnsupportedDocumentError`). Macierz pokrycia:
+[macierz pokrycia płatności FA(3)](docs/payment-fa3-coverage-matrix_PL.md).
 Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, rodzaje faktury,
 procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), `BrakID`, dodatkowe pola i warianty, które
 mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur korygujących,

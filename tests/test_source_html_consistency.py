@@ -56,7 +56,16 @@ PAYMENT_FORMS = {
     "4": "Czek",
     "5": "Kredyt",
     "6": "Przelew",
-    "7": "Mobilna",
+    "7": "Płatność mobilna",
+}
+PARTIAL_MARKERS = {
+    "1": "Zapłacono w części",
+    "2": "Zapłacono w całości (płatności częściowe)",
+}
+OWN_BANK_TYPES = {
+    "1": "Rachunek banku/SKOK do rozliczeń nabywanych wierzytelności",
+    "2": "Rachunek banku/SKOK do pobrania i przekazania należności",
+    "3": "Rachunek własny banku/SKOK (gospodarka własna)",
 }
 EXAMPLE_NAMES = (
     "01-jedna-pozycja-vat-23",
@@ -450,24 +459,147 @@ def assert_supported_source_matches_ksef_html(xml_bytes: bytes, html: str) -> No
     actual_payment = _class_nodes(root, "payments")
     if payment is None:
         assert not actual_payment
+        assert not _class_nodes(root, "payment-terms")
+        assert not _class_nodes(root, "payment-partials")
+        assert not _class_nodes(root, "payment-accounts")
+        assert not _class_nodes(root, "payment-factor-accounts")
     else:
-        payment_expected = []
-        term = payment.find("fa:TerminPlatnosci/fa:Termin", NS)
-        if term is not None and term.text:
-            payment_expected.append(("Termin płatności", _pl_date(term.text.strip())))
-        form = payment.find("fa:FormaPlatnosci", NS)
-        if form is not None and form.text:
-            payment_expected.append(
-                ("Forma płatności", PAYMENT_FORMS[form.text.strip()])
+        paid = _source_text(payment, "fa:Zaplacono", required=False) == "1"
+        paid_date = _source_text(payment, "fa:DataZaplaty", required=False)
+        partial_marker = _source_text(
+            payment, "fa:ZnacznikZaplatyCzesciowej", required=False
+        )
+        partial_nodes = payment.findall("fa:ZaplataCzesciowa", NS)
+        term_nodes = [
+            t
+            for t in payment.findall("fa:TerminPlatnosci", NS)
+            if t.find("fa:Termin", NS) is not None or t.find("fa:TerminOpis", NS) is not None
+        ]
+        form_code = _source_text(payment, "fa:FormaPlatnosci", required=False)
+        other_flag = _source_text(payment, "fa:PlatnoscInna", required=False) == "1"
+        other_desc = _source_text(payment, "fa:OpisPlatnosci", required=False)
+        bank_nodes = payment.findall("fa:RachunekBankowy", NS)
+        factor_nodes = payment.findall("fa:RachunekBankowyFaktora", NS)
+
+        is_simple = (
+            not paid
+            and not partial_nodes
+            and not other_flag
+            and len(term_nodes) <= 1
+            and all(t.find("fa:TerminOpis", NS) is None for t in term_nodes)
+            and len(bank_nodes) <= 1
+            and all(
+                b.find("fa:SWIFT", NS) is None
+                and b.find("fa:RachunekWlasnyBanku", NS) is None
+                and b.find("fa:NazwaBanku", NS) is None
+                and b.find("fa:OpisRachunku", NS) is None
+                for b in bank_nodes
             )
-        account = payment.find("fa:RachunekBankowy/fa:NrRB", NS)
-        if account is not None and account.text:
-            payment_expected.append(("Rachunek bankowy", account.text.strip()))
-        actual = []
-        for row in actual_payment[0].descendants("tr") if actual_payment else []:
-            cells = row.descendants("td")
-            actual.append((cells[0].text, cells[1].text))
-        assert actual == payment_expected
+            and not factor_nodes
+        )
+
+        if is_simple:
+            payment_expected = []
+            if term_nodes:
+                t_val = _source_text(term_nodes[0], "fa:Termin", required=False)
+                if t_val:
+                    payment_expected.append(("Termin płatności", _pl_date(t_val)))
+            if form_code:
+                payment_expected.append(("Forma płatności", PAYMENT_FORMS[form_code]))
+            if bank_nodes:
+                payment_expected.append(
+                    ("Rachunek bankowy", _source_text(bank_nodes[0], "fa:NrRB"))
+                )
+            actual = []
+            for row in actual_payment[0].descendants("tr") if actual_payment else []:
+                cells = row.descendants("td")
+                actual.append((cells[0].text, cells[1].text))
+            assert actual == payment_expected
+        else:
+            expected_meta = []
+            if paid:
+                expected_meta.append(("Status zapłaty", "Zapłacono"))
+                expected_meta.append(("Data zapłaty", _pl_date(paid_date)))
+            elif partial_marker:
+                expected_meta.append(("Status zapłaty", PARTIAL_MARKERS[partial_marker]))
+            if form_code:
+                expected_meta.append(("Forma płatności", PAYMENT_FORMS[form_code]))
+            elif other_flag:
+                expected_meta.append(("Forma płatności", f"Inna: {other_desc}"))
+            actual_meta = []
+            for row in actual_payment[0].descendants("tr") if actual_payment else []:
+                cells = row.descendants("td")
+                actual_meta.append((cells[0].text, cells[1].text))
+            assert actual_meta == expected_meta
+
+            # Terms in source order (preserving duplicates)
+            expected_terms = []
+            for t in term_nodes:
+                parts = []
+                t_date = _source_text(t, "fa:Termin", required=False)
+                if t_date:
+                    parts.append(_pl_date(t_date))
+                t_opis = t.find("fa:TerminOpis", NS)
+                if t_opis is not None:
+                    parts.append(
+                        f"{_source_text(t_opis, 'fa:Ilosc')} {_source_text(t_opis, 'fa:Jednostka')} "
+                        f"({_source_text(t_opis, 'fa:ZdarzeniePoczatkowe')})"
+                    )
+                expected_terms.append(" — ".join(parts))
+            actual_terms = [
+                node.text for node in _class_nodes(root, "payment-term-item")
+            ]
+            assert actual_terms == expected_terms
+
+            # Partial payments in source order (preserving duplicates and exact Decimal)
+            expected_partials = []
+            for idx, p_node in enumerate(partial_nodes, start=1):
+                p_form = _source_text(p_node, "fa:FormaPlatnosci", required=False)
+                p_other = _source_text(p_node, "fa:PlatnoscInna", required=False) == "1"
+                p_desc = _source_text(p_node, "fa:OpisPlatnosci", required=False)
+                method = (
+                    PAYMENT_FORMS[p_form]
+                    if p_form
+                    else (f"Inna: {p_desc}" if p_other else "—")
+                )
+                expected_partials.append(
+                    (
+                        str(idx),
+                        _pl_date(_source_text(p_node, "fa:DataZaplatyCzesciowej")),
+                        f"{_pl_number(_source_text(p_node, 'fa:KwotaZaplatyCzesciowej'))} {currency}",
+                        method,
+                    )
+                )
+            actual_partials = [
+                tuple(cell.text for cell in row.descendants("td"))
+                for row in _class_nodes(root, "payment-partial-row")
+            ]
+            assert actual_partials == expected_partials
+
+            # Seller and factor bank accounts preserving order, duplicates and per-account details
+            for nodes, card_cls in (
+                (bank_nodes, "bank-account-card"),
+                (factor_nodes, "factor-account-card"),
+            ):
+                cards = _class_nodes(root, card_cls)
+                assert len(cards) == len(nodes)
+                for src_acc, card in zip(nodes, cards, strict=True):
+                    expected_card = [
+                        ("account-number", _source_text(src_acc, "fa:NrRB")),
+                    ]
+                    if swift := _source_text(src_acc, "fa:SWIFT", required=False):
+                        expected_card.append(("account-swift", swift))
+                    if bname := _source_text(src_acc, "fa:NazwaBanku", required=False):
+                        expected_card.append(("account-bank", bname))
+                    if own := _source_text(src_acc, "fa:RachunekWlasnyBanku", required=False):
+                        expected_card.append(("account-own", OWN_BANK_TYPES[own]))
+                    if desc := _source_text(src_acc, "fa:OpisRachunku", required=False):
+                        expected_card.append(("account-desc", desc))
+                    actual_card = [
+                        (p_node.attrs.get("class") or "", p_node.first("span").text)
+                        for p_node in card.descendants("p")
+                    ]
+                    assert actual_card == expected_card
 
     expected_extra: list[tuple[str, str]] = []
     exemption = invoice.find("fa:Adnotacje/fa:Zwolnienie", NS)

@@ -11,13 +11,13 @@
       "status": "PARTIAL",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01 COMPLETE: model i parser rozszerzone o pełny zadeklarowany profil Fa/Platnosc (Zaplacono/DataZaplaty, ZnacznikZaplatyCzesciowej/ZaplataCzesciowa 1..100, TerminPlatnosci/TerminOpis 0..100, FormaPlatnosci/PlatnoscInna+OpisPlatnosci, RachunekBankowy 0..100, RachunekBankowyFaktora 0..20) z zachowaniem kolejności, duplikatów, skali Decimal i kontrolowanej odmowy dla Skonto/LinkDoPlatnosci/IPKSeF; dodano macierz pokrycia i testy test_payment_parser.py. Następny krok: CP02 (szablony default/classic/ksef i testy XML-HTML).",
+      "step": "CP01-CP02 COMPLETE: model i parser rozszerzone o pełny zadeklarowany profil Fa/Platnosc (CP01, aa42b97); szablony default, classic i ksef rozszerzone o czytelne grupowanie statusu zapłaty, form płatności, wielu terminów (Termin/TerminOpis), płatności częściowych, wielu rachunków bankowych i rachunków faktora (przy zachowaniu zwartego widoku zwykłej faktury) + niezależne testy zgodności XML-HTML i 8 testów mutacyjnych + README (CP02, 407 PASS, 1 SKIP, Ruff PASS). Następny krok: CP03 (kwalifikacja w Validation Lab).",
       "depends": [
         "RENDER-DOC-FA3-MPP-01"
       ],
-      "issue": "W trakcie realizacji: CP02-CP04 pending.",
+      "issue": "W trakcie realizacji: CP03-CP04 pending.",
       "proposal": false,
-      "evidence": "docs/payment-fa3-coverage-matrix_PL.md"
+      "evidence": "tests/test_payment_templates.py"
     },
     {
       "id": "RENDER-DOC-FA3-MPP-01",
@@ -161,6 +161,14 @@
       "status": "PARTIAL",
       "summary": "CP01: rozszerzono model i parser Fa/Platnosc o wielokrotne terminy (Termin/TerminOpis), rachunki sprzedawcy i faktora (TRachunekBankowy), formy opisowe (PlatnoscInna/OpisPlatnosci), status zapłaty i płatności częściowe (ZaplataCzesciowa); utworzono macierz pokrycia i testy test_payment_parser.py; pytest 390 PASS, 1 SKIP, Ruff PASS.",
       "evidence": "docs/payment-fa3-coverage-matrix_PL.md"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-PAYMENT-01",
+      "status": "PARTIAL",
+      "summary": "CP02: rozszerzono szablony default, classic i ksef o sekcje złożonych płatności (z zachowaniem zwartego układu dla prostych płatności), zaktualizowano README i niezależne testy XML-HTML + 8 testów mutacyjnych (test_source_html_consistency.py, test_payment_templates.py); pytest 407 PASS, 1 SKIP, Ruff PASS.",
+      "evidence": "tests/test_payment_templates.py"
     }
   ]
 }

@@ -28,14 +28,17 @@ from io import BytesIO
 from lxml import etree
 
 from render_doc.fragments import (
+    COMPLEX_PAYMENT_CSS,
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     FOOTER_TITLE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
     annex_15_html,
+    complex_payment_html,
     footers_html,
     identifiers_html,
+    is_simple_payment,
     party_extra_html,
     terms_rows_html,
     terms_with_contractual_rate,
@@ -1115,21 +1118,40 @@ def _render_classic_html(
         _party_html(label, data[key], data[f"{key}_address"], data[f"{key}_extra"])
         for label, key in (("Sprzedawca", "seller"), ("Nabywca", "buyer"))
     )
-    payment_fields = []
-    for label, key in (
-        ("Termin płatności", "payment_due_date"),
-        ("Forma płatności", "payment_form"),
-        ("Rachunek bankowy", "bank_account"),
-    ):
-        if data[key]:
-            payment_fields.append(f"<tr><th>{label}</th><td>{_e(data[key])}</td></tr>")
-    payment_html = (
-        '<section><h2>Płatność</h2><table class="details">'
-        + "".join(payment_fields)
-        + "</table></section>"
-        if payment_fields
-        else ""
-    )
+    payment_obj = data.get("payment")
+    complex_payment = not is_simple_payment(payment_obj)
+    if complex_payment:
+        extra_css += "\n" + COMPLEX_PAYMENT_CSS
+    if not complex_payment:
+        payment_fields = []
+        for label, key in (
+            ("Termin płatności", "payment_due_date"),
+            ("Forma płatności", "payment_form"),
+            ("Rachunek bankowy", "bank_account"),
+        ):
+            if data.get(key):
+                payment_fields.append(f"<tr><th>{label}</th><td>{_e(data[key])}</td></tr>")
+        payment_html = (
+            '<section><h2>Płatność</h2><table class="details">'
+            + "".join(payment_fields)
+            + "</table></section>"
+            if payment_fields
+            else ""
+        )
+    else:
+        payment_html = (
+            "<section><h2>Płatność</h2>"
+            + complex_payment_html(
+                payment_obj,
+                currency=currency,
+                format_amount=_format_pl_number,
+                format_date=lambda d: str(d),
+                heading_tag="h3",
+                table_class="details",
+                label_tag="th",
+            )
+            + "</section>"
+        )
     currency_row = (
         f"<tr><th>Waluta</th><td>{_e(currency)}</td></tr>"
         if currency != "PLN"
@@ -1356,22 +1378,41 @@ def render_fa3_html(
         if ksef_number is not None
         else ""
     )
-    payment_fields = [
-        f"<strong>{label}:</strong> {_e(data[key])}"
-        for label, key in (
-            ("Termin płatności", "payment_due_date"),
-            ("Forma płatności", "payment_form"),
-            ("Rachunek bankowy", "bank_account"),
+    payment_obj = data.get("payment")
+    complex_payment = not is_simple_payment(payment_obj)
+    if not complex_payment:
+        payment_fields = [
+            f"<strong>{label}:</strong> {_e(data[key])}"
+            for label, key in (
+                ("Termin płatności", "payment_due_date"),
+                ("Forma płatności", "payment_form"),
+                ("Rachunek bankowy", "bank_account"),
+            )
+            if data.get(key)
+        ]
+        payment_html = (
+            "\n<section><h2>Płatność</h2><p>"
+            + "<br>".join(payment_fields)
+            + "</p></section>"
+            if payment_fields
+            else ""
         )
-        if data[key]
-    ]
-    payment_html = (
-        "\n<section><h2>Płatność</h2><p>"
-        + "<br>".join(payment_fields)
-        + "</p></section>"
-        if payment_fields
-        else ""
-    )
+    else:
+        payment_html = (
+            "\n<section><h2>Płatność</h2>"
+            + complex_payment_html(
+                payment_obj,
+                currency=currency,
+                format_amount=lambda v: str(v),
+                format_date=lambda d: str(d),
+                heading_tag="h3",
+                table_class="details",
+                label_tag="th",
+            )
+            + "</section>"
+        )
+    if complex_payment:
+        default_extra_css += "\n" + COMPLEX_PAYMENT_CSS
     seller_extra = party_extra_html(data["seller_extra"])
     buyer_extra = party_extra_html(data["buyer_extra"])
     closing_html = ""

@@ -94,3 +94,186 @@ def footers_html(footers: list) -> str:
         f'<p style="white-space:pre-wrap;overflow-wrap:anywhere">{_e(text)}</p>'
         for text in footers
     )
+
+
+def is_simple_payment(payment: dict | None) -> bool:
+    """Return True when payment fits the legacy compact 1-term/1-form/1-account view."""
+    if not payment:
+        return True
+    if payment.get("paid") or payment.get("partial_payments") or payment.get("other_form"):
+        return False
+    due_terms = payment.get("due_terms") or []
+    if len(due_terms) > 1 or any(term.get("description") is not None for term in due_terms):
+        return False
+    bank_accounts = payment.get("bank_accounts") or []
+    if len(bank_accounts) > 1 or any(
+        acc.get("swift")
+        or acc.get("own_bank_account")
+        or acc.get("bank_name")
+        or acc.get("description")
+        for acc in bank_accounts
+    ):
+        return False
+    return not (payment.get("factor_accounts") or [])
+
+
+def _account_cards_html(accounts: list[dict], card_class: str) -> str:
+    cards = []
+    for acc in accounts:
+        parts = [
+            f'<p class="account-number"><strong>Nr rachunku:</strong> <span>{_e(acc["number"])}</span></p>'
+        ]
+        if acc.get("swift"):
+            parts.append(
+                f'<p class="account-swift"><strong>SWIFT:</strong> <span>{_e(acc["swift"])}</span></p>'
+            )
+        if acc.get("bank_name"):
+            parts.append(
+                f'<p class="account-bank"><strong>Nazwa banku:</strong> <span>{_e(acc["bank_name"])}</span></p>'
+            )
+        if acc.get("own_bank_account_label"):
+            parts.append(
+                f'<p class="account-own"><strong>Rachunek własny banku:</strong> <span>{_e(acc["own_bank_account_label"])}</span></p>'
+            )
+        if acc.get("description"):
+            parts.append(
+                f'<p class="account-desc"><strong>Opis rachunku:</strong> <span>{_e(acc["description"])}</span></p>'
+            )
+        cards.append(f'<div class="{card_class}">' + "".join(parts) + "</div>")
+    return "".join(cards)
+
+
+def complex_payment_html(
+    payment: dict,
+    *,
+    currency: str,
+    format_amount,
+    format_date,
+    heading_tag: str = "h3",
+    table_class: str = "payments",
+    label_tag: str = "td",
+) -> str:
+    """Render structured multi-term, multi-account and partial payment details."""
+    blocks: list[str] = []
+
+    meta_rows: list[str] = []
+    if payment.get("paid"):
+        meta_rows.append(
+            f'<tr class="payment-status"><{label_tag}>Status zapłaty</{label_tag}>'
+            "<td>Zapłacono</td></tr>"
+        )
+        meta_rows.append(
+            f'<tr class="payment-paid-date"><{label_tag}>Data zapłaty</{label_tag}>'
+            f"<td>{_e(format_date(payment['paid_date']))}</td></tr>"
+        )
+    elif payment.get("partial_marker_label"):
+        meta_rows.append(
+            f'<tr class="payment-status"><{label_tag}>Status zapłaty</{label_tag}>'
+            f"<td>{_e(payment['partial_marker_label'])}</td></tr>"
+        )
+
+    if payment.get("form"):
+        meta_rows.append(
+            f'<tr class="payment-method"><{label_tag}>Forma płatności</{label_tag}>'
+            f"<td>{_e(payment['form'])}</td></tr>"
+        )
+    elif payment.get("other_form"):
+        meta_rows.append(
+            f'<tr class="payment-method"><{label_tag}>Forma płatności</{label_tag}>'
+            f"<td>Inna: {_e(payment['other_description'])}</td></tr>"
+        )
+
+    if meta_rows:
+        blocks.append(
+            f'<table class="{table_class}"><tbody>' + "".join(meta_rows) + "</tbody></table>"
+        )
+
+    due_terms = payment.get("due_terms") or []
+    if due_terms:
+        items_html = []
+        for term in due_terms:
+            parts = []
+            if term.get("date"):
+                parts.append(
+                    f'<span class="term-date">{_e(format_date(term["date"]))}</span>'
+                )
+            desc = term.get("description")
+            if desc:
+                parts.append(
+                    f'<span class="term-desc">{_e(desc["quantity"])} {_e(desc["unit"])} '
+                    f'({_e(desc["event"])})</span>'
+                )
+            items_html.append(
+                '<li class="payment-term-item">' + " — ".join(parts) + "</li>"
+            )
+        blocks.append(
+            f'<div class="payment-group payment-terms"><{heading_tag}>Terminy płatności</{heading_tag}>'
+            '<ol class="payment-terms-list">' + "".join(items_html) + "</ol></div>"
+        )
+
+    partial_payments = payment.get("partial_payments") or []
+    if partial_payments:
+        p_rows = []
+        for idx, item in enumerate(partial_payments, start=1):
+            if item.get("form"):
+                method_text = str(item["form"])
+            elif item.get("other_form"):
+                method_text = f"Inna: {item['other_description']}"
+            else:
+                method_text = "—"
+            p_rows.append(
+                '<tr class="payment-partial-row">'
+                f"<td>{idx}</td>"
+                f'<td class="partial-date">{_e(format_date(item["date"]))}</td>'
+                f'<td class="number partial-amount">{_e(format_amount(str(item["amount"])))} {_e(currency)}</td>'
+                f'<td class="partial-method">{_e(method_text)}</td>'
+                "</tr>"
+            )
+        blocks.append(
+            f'<div class="payment-group payment-partials"><{heading_tag}>Płatności częściowe</{heading_tag}>'
+            '<table class="payment-partials-table">'
+            '<thead><tr><th>Lp.</th><th>Data zapłaty</th><th class="number">Kwota</th><th>Forma płatności</th></tr></thead>'
+            "<tbody>" + "".join(p_rows) + "</tbody></table></div>"
+        )
+
+    bank_accounts = payment.get("bank_accounts") or []
+    if bank_accounts:
+        title = "Rachunek bankowy" if len(bank_accounts) == 1 else "Rachunki bankowe"
+        blocks.append(
+            f'<div class="payment-group payment-accounts"><{heading_tag}>{title}</{heading_tag}>'
+            + _account_cards_html(bank_accounts, "bank-account-card")
+            + "</div>"
+        )
+
+    factor_accounts = payment.get("factor_accounts") or []
+    if factor_accounts:
+        title = (
+            "Rachunek bankowy faktora"
+            if len(factor_accounts) == 1
+            else "Rachunki bankowe faktora"
+        )
+        blocks.append(
+            f'<div class="payment-group payment-factor-accounts"><{heading_tag}>{title}</{heading_tag}>'
+            + _account_cards_html(factor_accounts, "factor-account-card")
+            + "</div>"
+        )
+
+    return "".join(blocks)
+
+
+COMPLEX_PAYMENT_CSS = (
+    ".payment-group { margin-top: 8px; } "
+    ".payment-group h3 { margin: 0 0 4px; font-size: 12px; } "
+    ".payment-terms-list { margin: 0; padding-left: 18px; } "
+    ".payment-term-item { margin: 2px 0; overflow-wrap: anywhere; } "
+    ".payment-partials-table { width: 100%; border-collapse: collapse; table-layout: fixed; } "
+    ".payment-partials-table th, .payment-partials-table td { "
+    "border: 1px solid #c7c7c7; padding: 4px 5px; overflow-wrap: anywhere; } "
+    ".payment-partials-table th { background: #f4f4f4; text-align: left; } "
+    ".bank-account-card, .factor-account-card { "
+    "margin: 5px 0; padding: 6px 8px; border: 1px solid #c7c7c7; border-radius: 3px; "
+    "background: #fafafa; break-inside: avoid; page-break-inside: avoid; } "
+    ".bank-account-card p, .factor-account-card p { "
+    "margin: 2px 0; overflow-wrap: anywhere; word-break: break-word; } "
+    ".factor-account-card { border-left: 3px solid #687078; }"
+)

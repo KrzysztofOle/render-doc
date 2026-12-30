@@ -18,14 +18,17 @@ from decimal import Decimal
 from html import escape
 
 from render_doc.fragments import (
+    COMPLEX_PAYMENT_CSS,
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     FOOTER_TITLE,
     SPLIT_PAYMENT_LABEL,
     TERMS_TITLE,
     annex_15_html,
+    complex_payment_html,
     footers_html,
     identifiers_html,
+    is_simple_payment,
     party_extra_html,
     terms_rows_html,
     terms_with_contractual_rate,
@@ -374,6 +377,10 @@ def render_ksef_template(
             "border: 1px solid #8a949e; border-radius: 2px; background: #f6f7fa; "
             "color: #343a40; font-size: 9px; font-weight: 700; }"
         )
+    payment_obj = data.get("payment")
+    complex_payment = not is_simple_payment(payment_obj)
+    if complex_payment:
+        style += "\n" + COMPLEX_PAYMENT_CSS
     line_rows = "".join(
         "<tr>"
         f'<td class="line-index">{_e(row["number"])}</td>'
@@ -458,22 +465,37 @@ def render_ksef_template(
         f"<strong>{_e(_pl_decimal(str(data['gross'])))} {currency}</strong></div>"
         "</section>"
     )
-    payment_fields = (
-        ("Termin płatności", "payment_due_date"),
-        ("Forma płatności", "payment_form"),
-        ("Rachunek bankowy", "bank_account"),
-    )
-    payment_rows = "".join(
-        f"<tr><td>{_e(label)}</td><td>{_e(_pl_date(data[key]) if key == 'payment_due_date' else data[key])}</td></tr>"
-        for label, key in payment_fields
-        if data[key]
-    )
-    payment = (
-        '<section class="section"><h2 class="section-title">Płatność</h2>'
-        f'<table class="payments"><tbody>{payment_rows}</tbody></table></section>'
-        if payment_rows
-        else ""
-    )
+    if not complex_payment:
+        payment_fields = (
+            ("Termin płatności", "payment_due_date"),
+            ("Forma płatności", "payment_form"),
+            ("Rachunek bankowy", "bank_account"),
+        )
+        payment_rows = "".join(
+            f"<tr><td>{_e(label)}</td><td>{_e(_pl_date(data[key]) if key == 'payment_due_date' else data[key])}</td></tr>"
+            for label, key in payment_fields
+            if data.get(key)
+        )
+        payment = (
+            '<section class="section"><h2 class="section-title">Płatność</h2>'
+            f'<table class="payments"><tbody>{payment_rows}</tbody></table></section>'
+            if payment_rows
+            else ""
+        )
+    else:
+        payment = (
+            '<section class="section"><h2 class="section-title">Płatność</h2>'
+            + complex_payment_html(
+                payment_obj,
+                currency=raw_currency,
+                format_amount=_pl_decimal,
+                format_date=_pl_date,
+                heading_tag="h3",
+                table_class="payments",
+                label_tag="td",
+            )
+            + "</section>"
+        )
     extra_rows = "".join(
         f"<tr><td>{_e(item['key'])}</td><td>{_e(item['value'])}</td></tr>"
         for item in additional_descriptions
