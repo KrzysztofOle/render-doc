@@ -69,7 +69,7 @@ def _build_fx_xml(
         f"{terms}"
         "</Fa>"
         "</Faktura>"
-    ).encode("utf-8")
+    ).encode()
 
 
 def test_parse_eur_single_rate_and_vat_pln() -> None:
