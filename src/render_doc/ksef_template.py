@@ -27,6 +27,8 @@ from render_doc.fragments import (
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
+    EXCISE_NOTE,
+    EXCISE_REFUND_LABEL,
     FOOTER_TITLE,
     MARGIN_SUMMARY_NOTE,
     OSS_PROCEDURE_LABEL,
@@ -270,10 +272,11 @@ def _ksef_fx_items_css(
     has_line_vat: bool,
     has_line_date: bool,
     has_line_rate: bool,
+    has_excise: bool = False,
 ) -> str:
     """Build conditional column-width rules when extra FX or dual net/gross columns are present."""
     has_extra_gn = (has_unit_net and has_unit_gross) or (has_net and has_gross)
-    if not (has_line_date or has_line_rate or has_extra_gn):
+    if not (has_line_date or has_line_rate or has_extra_gn or has_excise):
         return ""
     widths: dict[str, int] = {
         ".col-nr": 5,
@@ -293,6 +296,8 @@ def _ksef_fx_items_css(
         widths[".col-gross-val"] = 10 if has_extra_gn else 12
     if has_line_vat:
         widths[".col-line-vat"] = 9 if has_extra_gn else 10
+    if has_excise:
+        widths[".col-line-excise"] = 9 if has_extra_gn else 11
     if has_line_date:
         widths[".col-line-date"] = 10 if has_extra_gn else 11
     if has_line_rate:
@@ -397,6 +402,7 @@ def render_ksef_template(
     has_split_payment = bool(data.get("split_payment"))
     has_reverse_charge = bool(data.get("reverse_charge"))
     has_oss = bool(data.get("oss_procedure"))
+    has_excise_refund = bool(data.get("excise_refund"))
     margin_procedure = str(data["margin_procedure"]) if data.get("margin_procedure") else ""
     has_margin_summary = any(item.get("kind") == "margin" for item in summary)
     details = (
@@ -434,8 +440,19 @@ def render_ksef_template(
                 if margin_procedure
                 else ""
             )
+            + (
+                f'<span class="detail-value excise-refund">{EXCISE_REFUND_LABEL}</span>'
+                if has_excise_refund
+                else ""
+            )
             + "</div>"
-            if has_split_payment or has_reverse_charge or has_oss or margin_procedure
+            if (
+                has_split_payment
+                or has_reverse_charge
+                or has_oss
+                or margin_procedure
+                or has_excise_refund
+            )
             else ""
         )
         + "</div></section>"
@@ -446,6 +463,7 @@ def render_ksef_template(
     has_net = any(row.get("net") for row in rows)
     has_gross = any(row.get("gross") for row in rows)
     has_line_vat = any(row.get("line_vat") for row in rows)
+    has_excise = any(row.get("excise") for row in rows)
     has_discount = any(row.get("discount") for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
@@ -478,10 +496,15 @@ def render_ksef_template(
         if has_line_vat
         else ""
     )
+    excise_header = (
+        f'<th class="col-line-excise number">Kwota akcyzy{cur_suffix}</th>'
+        if has_excise
+        else ""
+    )
     item_class = "items line-vat-items" if has_line_vat else "items"
     if has_discount:
         item_class += " discount-items"
-    if has_line_date or has_line_rate or has_extra_gn:
+    if has_line_date or has_line_rate or has_extra_gn or has_excise:
         item_class += " fx-items"
     discount_header = (
         f'<th class="col-discount number">{DISCOUNT_HEADER}{cur_suffix}</th>'
@@ -516,6 +539,7 @@ def render_ksef_template(
         has_line_vat=has_line_vat,
         has_line_date=has_line_date,
         has_line_rate=has_line_rate,
+        has_excise=has_excise,
     )
     if has_vat_pln:
         style += (
@@ -615,6 +639,12 @@ def render_ksef_template(
             if has_line_vat else ""
         )
         + (
+            '<td class="number line-excise">'
+            + (_e(_pl_decimal(str(row["excise"]))) if row.get("excise") else "—")
+            + "</td>"
+            if has_excise else ""
+        )
+        + (
             '<td class="line-date">'
             + (_e(_pl_date(row["delivery_date"])) if row.get("delivery_date") else "—")
             + "</td>"
@@ -645,7 +675,7 @@ def render_ksef_template(
         f'<thead><tr><th class="col-nr">Lp.</th>{state_header}<th class="col-name">Nazwa towaru lub usługi</th>'
         '<th class="col-quantity number">Ilość</th><th class="col-unit">J.m.</th>'
         f'{unit_net_header}{unit_gross_header}{discount_header}<th class="col-vat">VAT</th>'
-        f'{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead>'
+        f'{net_header}{gross_header}{vat_header}{excise_header}{line_date_header}{line_rate_header}</tr></thead>'
         f"<tbody>{line_rows}</tbody></table></div>{discount_note}{correction_note}{settlement_note}</section>"
         if rows
         else ""
@@ -675,6 +705,7 @@ def render_ksef_template(
         else ""
     )
     margin_note = f" {MARGIN_SUMMARY_NOTE}" if has_margin_summary else ""
+    excise_note = f" {EXCISE_NOTE}" if has_excise else ""
     tax = (
         '<section class="section"><h2 class="section-title">Podsumowanie stawek VAT</h2>'
         f'<div class="table-wrap"><table class="{vat_table_class}">'
@@ -684,7 +715,7 @@ def render_ksef_template(
         f"<tbody>{vat_rows}</tbody></table></div>"
         '<p class="footnote" style="font-size:9px">'
         "* Brutto według stawki obliczono informacyjnie z wartości netto i VAT z XML; "
-        f"dla stawek 0%, zw, nie podlega, odwrotne obciążenie i procedury marży jest równe wartości z XML. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}{margin_note}"
+        f"dla stawek 0%, zw, nie podlega, odwrotne obciążenie i procedury marży jest równe wartości z XML. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}{margin_note}{excise_note}"
         "</p>"
         '<div class="amount-due"><span>Kwota należności ogółem:</span>'
         f"<strong>{_e(_pl_decimal(str(data['gross'])))} {currency}</strong></div>"

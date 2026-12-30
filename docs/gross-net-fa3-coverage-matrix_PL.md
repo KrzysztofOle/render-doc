@@ -28,4 +28,4 @@ Dokument określa obsługiwane kombinacje pól `FaWiersz` (`P_8A`, `P_8B`, `P_9A
 | `FA3-CALC-005.SC006` | `P_9A` (3 miejsca po przecinku), `P_11`, zaokrąglenia | **PASS** | **PASS** | Brak regresji |
 | `FA3-CALC-006.calc-vat-per-line` | `P_9A`, `P_11`, `P_11Vat` | **PASS** | **PASS** | Brak regresji |
 | `FA3-CALC-007.calc-fractional` | Ilości ułamkowe `P_8B`, precyzja `P_9A` | **PASS** | **PASS** | Brak regresji |
-| `FA3-CALC-008.calc-excise` | `KwotaAkcyzy` | `UNSUPPORTED_EXPECTED` | `UNSUPPORTED_EXPECTED` | Świadomie poza zakresem (`KwotaAkcyzy`) |
+| `FA3-CALC-008.calc-excise` | `KwotaAkcyzy`, `ZwrotAkcyzy=1` | **PASS** | `UNSUPPORTED_EXPECTED` | Obsłużone od `RENDER-DOC-FA3-EXCISE-01` (bez doliczania do podstawy/VAT/`P_15`) |

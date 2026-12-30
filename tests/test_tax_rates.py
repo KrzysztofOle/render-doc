@@ -241,16 +241,3 @@ def test_line_vat_rejected_for_non_percentage_special_codes(rate_code: str) -> N
     )
     with pytest.raises(UnsupportedDocumentError):
         _parse_invoice(xml)
-
-
-def test_excise_remains_rejected() -> None:
-    excise_xml = _build_xml(
-        summary_xml="<P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_15>123.00</P_15>",
-        rows_xml=(
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Akcyza</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12>"
-            "<KwotaAkcyzy>10.00</KwotaAkcyzy></FaWiersz>"
-        ),
-    )
-    with pytest.raises(UnsupportedDocumentError):
-        _parse_invoice(excise_xml)

@@ -168,8 +168,6 @@ def test_parse_preserves_explicit_zero_and_decimal_scale_and_fractional_qty() ->
         "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B><P_9B>123.00</P_9B><P_11A>abc</P_11A><P_12>23</P_12></FaWiersz>",
         # Empty element
         "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B><P_9B></P_9B><P_11A>123.00</P_11A><P_12>23</P_12></FaWiersz>",
-        # Unsupported KwotaAkcyzy still rejected
-        "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>A</P_7><P_8B>1</P_8B><P_9A>100.00</P_9A><P_11>100.00</P_11><P_12>23</P_12><KwotaAkcyzy>5.00</KwotaAkcyzy></FaWiersz>",
     ],
 )
 def test_parse_rejects_invalid_gross_net_line_structures(row_xml: str) -> None:

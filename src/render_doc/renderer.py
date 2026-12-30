@@ -37,6 +37,8 @@ from render_doc.fragments import (
     DISCOUNT_HEADER,
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
+    EXCISE_NOTE,
+    EXCISE_REFUND_LABEL,
     FOOTER_TITLE,
     MARGIN_PROCEDURE_LABELS,
     MARGIN_SUMMARY_NOTE,
@@ -1193,6 +1195,7 @@ def _parse_invoice(
         "FakturaZaliczkowa",
         "Zamowienie",
         "Rozliczenie",
+        "ZwrotAkcyzy",
     }
     _children(invoice, allowed_invoice_fields)
     invoice_type = _text(invoice, "RodzajFaktury")
@@ -1241,6 +1244,13 @@ def _parse_invoice(
     exemption, split_payment, reverse_charge, margin_procedure = _validate_annotations(
         invoice
     )
+    excise_refund = False
+    if _present(invoice, "ZwrotAkcyzy"):
+        if _leaf(invoice, "ZwrotAkcyzy") != "1":
+            raise UnsupportedDocumentError(
+                "Obsługiwana jest wyłącznie wartość 1 w polu ZwrotAkcyzy."
+            )
+        excise_refund = True
 
     rows: list[dict[str, object]] = []
     observed_rates: set[str] = set()
@@ -1268,6 +1278,7 @@ def _parse_invoice(
                 "P_12",
                 "P_12_XII",
                 "P_12_Zal_15",
+                "KwotaAkcyzy",
                 "KursWaluty",
                 "StanPrzed",
             },
@@ -1356,6 +1367,9 @@ def _parse_invoice(
             raise UnsupportedDocumentError(
                 "Pozycja faktury wymaga pola P_11 lub P_11A."
             )
+        excise_amount = (
+            _decimal(row, "KwotaAkcyzy") if _present(row, "KwotaAkcyzy") else ""
+        )
         rows.append(
             {
                 "number": line_number,
@@ -1381,6 +1395,7 @@ def _parse_invoice(
                 "discount": (
                     _decimal(row, "P_10") if _present(row, "P_10") else ""
                 ),
+                "excise": excise_amount,
                 "delivery_date": line_delivery_date,
                 "exchange_rate": line_exchange_rate,
                 "annex_15": annex_15,
@@ -1527,6 +1542,7 @@ def _parse_invoice(
         "reverse_charge": reverse_charge,
         "oss_procedure": has_oss_lines or has_oss_net,
         "margin_procedure": margin_procedure,
+        "excise_refund": excise_refund,
         "footers": _footers(root),
     }
     return data, rows, summary, additional_descriptions
@@ -1643,6 +1659,7 @@ def _classic_item_column_widths(
     has_line_date: bool,
     has_line_rate: bool,
     has_before_correction: bool = False,
+    has_excise: bool = False,
 ) -> tuple[int, ...] | None:
     """Return percentage column widths for classic items table when extra columns are active."""
     both_prices = has_unit_net and has_unit_gross
@@ -1655,13 +1672,14 @@ def _classic_item_column_widths(
         or has_line_rate
         or has_extra_gn
         or has_before_correction
+        or has_excise
     ):
         return None
     if has_discount and not (
-        has_line_date or has_line_rate or has_extra_gn or has_before_correction
+        has_line_date or has_line_rate or has_extra_gn or has_before_correction or has_excise
     ):
         return (5, 20, 12, 13, 12, 8, 15, 15) if has_line_vat else (6, 27, 13, 15, 14, 9, 16)
-    if not (has_line_date or has_line_rate or has_extra_gn or has_before_correction):
+    if not (has_line_date or has_line_rate or has_extra_gn or has_before_correction or has_excise):
         return None
     widths: list[int] = [5]
     if has_before_correction:
@@ -1681,6 +1699,8 @@ def _classic_item_column_widths(
     if has_gross:
         widths.append(11 if has_extra_gn else 13)
     if has_line_vat:
+        widths.append(10 if has_extra_gn else 11)
+    if has_excise:
         widths.append(10 if has_extra_gn else 11)
     if has_line_date:
         widths.append(10 if has_extra_gn else 11)
@@ -1709,6 +1729,7 @@ def _render_classic_html(
     has_net = any(row.get("net") for row in rows)
     has_gross = any(row.get("gross") for row in rows)
     has_line_vat = any(row.get("line_vat") for row in rows)
+    has_excise = any(row.get("excise") for row in rows)
     has_discount = any(row["discount"] for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
@@ -1716,6 +1737,7 @@ def _render_classic_html(
     has_split_payment = bool(data.get("split_payment"))
     has_reverse_charge = bool(data.get("reverse_charge"))
     has_oss = bool(data.get("oss_procedure"))
+    has_excise_refund = bool(data.get("excise_refund"))
     margin_procedure = str(data["margin_procedure"]) if data.get("margin_procedure") else ""
     has_margin_summary = any(item.get("kind") == "margin" for item in summary)
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
@@ -1725,13 +1747,14 @@ def _render_classic_html(
     gross_header = "<th>Wartość brutto</th>" if has_gross else ""
     discount_header = f"<th>{DISCOUNT_HEADER}</th>" if has_discount else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
+    excise_header = "<th>Kwota akcyzy</th>" if has_excise else ""
     line_date_header = "<th>Data dostawy</th>" if has_line_date else ""
     line_rate_header = '<th class="number">Kurs waluty</th>' if has_line_rate else ""
     has_extra_gn = (has_unit_net and has_unit_gross) or (has_net and has_gross)
     item_class = "items line-vat-items" if has_line_vat else "items"
     if has_discount:
         item_class += " discount-items"
-    if has_line_date or has_line_rate or has_extra_gn or has_before_correction:
+    if has_line_date or has_line_rate or has_extra_gn or has_before_correction or has_excise:
         item_class += " fx-items"
     extra_css = ""
     widths = _classic_item_column_widths(
@@ -1744,11 +1767,18 @@ def _render_classic_html(
         has_line_date=has_line_date,
         has_line_rate=has_line_rate,
         has_before_correction=has_before_correction,
+        has_excise=has_excise,
     )
     if widths is not None:
         selector = (
             ".items.fx-items"
-            if (has_line_date or has_line_rate or has_extra_gn or has_before_correction)
+            if (
+                has_line_date
+                or has_line_rate
+                or has_extra_gn
+                or has_before_correction
+                or has_excise
+            )
             else ".items.discount-items"
         )
         extra_css = "".join(
@@ -1757,9 +1787,15 @@ def _render_classic_html(
         )
         if len(widths) >= 8:
             extra_css += f"\n{selector} {{ font-size: 10px; }}"
-    if has_split_payment or has_reverse_charge or has_oss or margin_procedure:
+    if (
+        has_split_payment
+        or has_reverse_charge
+        or has_oss
+        or margin_procedure
+        or has_excise_refund
+    ):
         extra_css += (
-            "\n.split-payment, .reverse-charge, .oss-procedure, .margin-procedure "
+            "\n.split-payment, .reverse-charge, .oss-procedure, .margin-procedure, .excise-refund "
             "{ margin: 5px 0; padding: 4px 7px; border-left: 3px solid #444; "
             "background: #f4f4f4; font-size: 12px; }"
         )
@@ -1854,6 +1890,13 @@ def _render_classic_html(
                if row.get("line_vat") else "—")
             + "</td>"
             if has_line_vat else ""
+        )
+        + (
+            '<td class="number line-excise">'
+            + (_e(_format_pl_number(str(row["excise"]))) + " " + _e(currency)
+               if row.get("excise") else "—")
+            + "</td>"
+            if has_excise else ""
         )
         + (
             '<td class="line-date">'
@@ -1955,6 +1998,10 @@ def _render_classic_html(
         f'<p class="margin-procedure"><strong>{_e(margin_procedure)}</strong></p>'
         if margin_procedure
         else ""
+    ) + (
+        f'<p class="excise-refund"><strong>{EXCISE_REFUND_LABEL}</strong></p>'
+        if has_excise_refund
+        else ""
     )
     descriptions = "".join(
         f"<tr><th>{_e(item['key'])}</th><td>{_e(item['value'])}</td></tr>"
@@ -2032,13 +2079,18 @@ def _render_classic_html(
         else ("Pozycje faktury zaliczkowej" if invoice_type == "ZAL" else "Pozycje faktury")
     )
     items_section = (
-        f'<section><h2>{items_title}</h2><table class="{item_class}"><thead><tr><th>Nr</th>{state_header}<th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}{settlement_note}</section>'
+        f'<section><h2>{items_title}</h2><table class="{item_class}"><thead><tr><th>Nr</th>{state_header}<th>Opis</th><th>Ilość / jedn.</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{excise_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}{settlement_note}</section>'
         if rows
         else ""
     )
     margin_summary_note = (
         f'<p class="margin-note" style="font-size:11px">{MARGIN_SUMMARY_NOTE}</p>'
         if has_margin_summary
+        else ""
+    )
+    excise_summary_note = (
+        f'<p class="excise-note" style="font-size:11px">{EXCISE_NOTE}</p>'
+        if has_excise
         else ""
     )
     return f"""<!doctype html>
@@ -2055,7 +2107,7 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 <table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}{correction_html}{advance_html}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
 {items_section}
-<section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table>{margin_summary_note}</section>
+<section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table>{margin_summary_note}{excise_summary_note}</section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{settlement_html}{extra}</body></html>
 """
 
@@ -2122,6 +2174,7 @@ def render_fa3_html(
     has_net = any(row.get("net") for row in rows)
     has_gross = any(row.get("gross") for row in rows)
     has_line_vat = any(row.get("line_vat") for row in rows)
+    has_excise = any(row.get("excise") for row in rows)
     has_discount = any(row["discount"] for row in rows)
     has_line_date = any(row.get("delivery_date") for row in rows)
     has_line_rate = any(row.get("exchange_rate") for row in rows)
@@ -2129,6 +2182,7 @@ def render_fa3_html(
     has_split_payment = bool(data.get("split_payment"))
     has_reverse_charge = bool(data.get("reverse_charge"))
     has_oss = bool(data.get("oss_procedure"))
+    has_excise_refund = bool(data.get("excise_refund"))
     margin_procedure = str(data["margin_procedure"]) if data.get("margin_procedure") else ""
     has_margin_summary = any(item.get("kind") == "margin" for item in summary)
     unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
@@ -2145,6 +2199,7 @@ def render_fa3_html(
     )
     state_header = f"<th>{CORRECTION_STATUS_HEADER}</th>" if has_before_correction else ""
     vat_header = "<th>Kwota VAT</th>" if has_line_vat else ""
+    excise_header = "<th>Kwota akcyzy</th>" if has_excise else ""
     line_date_header = "<th>Data dostawy</th>" if has_line_date else ""
     line_rate_header = "<th>Kurs waluty</th>" if has_line_rate else ""
     line_html = "\n".join(
@@ -2221,6 +2276,13 @@ def render_fa3_html(
             if has_line_vat else ""
         )
         + (
+            '<td class="line-excise">'
+            + (_e(str(row["excise"])) + " " + _e(currency)
+               if row.get("excise") else "—")
+            + "</td>"
+            if has_excise else ""
+        )
+        + (
             '<td class="line-date">'
             + (_e(str(row["delivery_date"])) if row.get("delivery_date") else "—")
             + "</td>"
@@ -2291,11 +2353,21 @@ def render_fa3_html(
         f'<p class="margin-procedure"><strong>{_e(margin_procedure)}</strong></p>'
         if margin_procedure
         else ""
+    ) + (
+        f'<p class="excise-refund"><strong>{EXCISE_REFUND_LABEL}</strong></p>'
+        if has_excise_refund
+        else ""
     )
     default_extra_css = ""
-    if has_split_payment or has_reverse_charge or has_oss or margin_procedure:
+    if (
+        has_split_payment
+        or has_reverse_charge
+        or has_oss
+        or margin_procedure
+        or has_excise_refund
+    ):
         default_extra_css += (
-            "\n.split-payment, .reverse-charge, .oss-procedure, .margin-procedure "
+            "\n.split-payment, .reverse-charge, .oss-procedure, .margin-procedure, .excise-refund "
             "{ display: inline-block; margin: .5rem .5rem 0 0; "
             "padding: .25rem .6rem; border: 1px solid #17324d; "
             "border-radius: .25rem; background: #eef2f5; color: #17324d; }"
@@ -2365,7 +2437,7 @@ def render_fa3_html(
         else ("Pozycje faktury zaliczkowej" if invoice_type == "ZAL" else "Pozycje faktury")
     )
     items_section = (
-        f'<section><h2>{items_title}</h2><table><thead><tr><th>Nr wiersza</th>{state_header}<th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}{settlement_note}</section>'
+        f'<section><h2>{items_title}</h2><table><thead><tr><th>Nr wiersza</th>{state_header}<th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{excise_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}{correction_note}{settlement_note}</section>'
         if rows
         else ""
     )
@@ -2459,7 +2531,7 @@ th {{ background: #eef2f5; }}
 </div>
 {items_section}
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
-<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div>{f'<p class="margin-note"><small>{MARGIN_SUMMARY_NOTE}</small></p>' if has_margin_summary else ""}</section>{settlement_html}{closing_html}
+<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div>{f'<p class="margin-note"><small>{MARGIN_SUMMARY_NOTE}</small></p>' if has_margin_summary else ""}{f'<p class="excise-note"><small>{EXCISE_NOTE}</small></p>' if has_excise else ""}</section>{settlement_html}{closing_html}
 </body>
 </html>
 """

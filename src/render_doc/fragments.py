@@ -49,6 +49,12 @@ MARGIN_SUMMARY_NOTE = (
     "w procedurze marży (art. 119 i art. 120 ustawy o VAT), a nie standardową "
     "podstawę opodatkowania netto; kwota VAT nie jest wyodrębniana."
 )
+EXCISE_REFUND_LABEL = "Zwrot podatku akcyzowego"
+EXCISE_NOTE = (
+    "Kwota akcyzy (KwotaAkcyzy) jest zawarta w cenie towaru i pochodzi "
+    "bezpośrednio z XML — nie jest ponownie doliczana do podstawy "
+    "opodatkowania VAT, kwoty VAT ani kwoty należności ogółem (P_15)."
+)
 ANNEX_15_LABEL = "Załącznik nr 15"
 
 
