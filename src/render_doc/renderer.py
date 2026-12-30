@@ -751,8 +751,10 @@ def _parse_invoice(
                 "P_8A",
                 "P_8B",
                 "P_9A",
+                "P_9B",
                 "P_10",
                 "P_11",
+                "P_11A",
                 "P_11Vat",
                 "P_12",
                 "P_12_Zal_15",
@@ -795,14 +797,28 @@ def _parse_invoice(
                     "delivery_date": line_delivery_date,
                 }
             )
+        unit_net = _decimal(row, "P_9A") if _present(row, "P_9A") else ""
+        unit_gross = _decimal(row, "P_9B") if _present(row, "P_9B") else ""
+        if not unit_net and not unit_gross:
+            raise UnsupportedDocumentError(
+                "Pozycja faktury wymaga pola P_9A lub P_9B."
+            )
+        net = _decimal(row, "P_11") if _present(row, "P_11") else ""
+        gross = _decimal(row, "P_11A") if _present(row, "P_11A") else ""
+        if not net and not gross:
+            raise UnsupportedDocumentError(
+                "Pozycja faktury wymaga pola P_11 lub P_11A."
+            )
         rows.append(
             {
                 "number": line_number,
                 "description": _text(row, "P_7"),
                 "unit": _text(row, "P_8A", required=False),
                 "quantity": _decimal(row, "P_8B"),
-                "unit_net": _decimal(row, "P_9A"),
-                "net": _decimal(row, "P_11"),
+                "unit_net": unit_net,
+                "unit_gross": unit_gross,
+                "net": net,
+                "gross": gross,
                 "line_vat": line_vat,
                 "tax_rate": _VAT_RATES[source_rate][0],
                 "identifiers": [

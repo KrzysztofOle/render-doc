@@ -3,8 +3,22 @@
   "project": "render-doc",
   "updated": "2026-12-30",
   "source": "README.md",
-  "next": null,
+  "next": "RENDER-DOC-FA3-GROSS-NET-01",
   "tasks": [
+    {
+      "id": "RENDER-DOC-FA3-GROSS-NET-01",
+      "title": "Obsługa cen i wartości netto oraz brutto (P_9A/P_9B, P_11/P_11A) w render-doc",
+      "status": "PARTIAL",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "CP01 COMPLETE: rozszerzono model i parser FaWiersz o niezależne pola unit_net (P_9A), unit_gross (P_9B), net (P_11), gross (P_11A), discount (P_10) i line_vat (P_11Vat) z zachowaniem skali Decimal, jawnych zer i odrzucaniem braków/powtórzeń/KwotaAkcyzy; dodano macierz pokrycia i testy test_gross_net_parser.py. Następny krok: CP02 (szablony default/classic/ksef i testy XML-HTML).",
+      "depends": [
+        "RENDER-DOC-FA3-PAYMENT-01"
+      ],
+      "issue": "W trakcie realizacji: CP02-CP04 pending.",
+      "proposal": false,
+      "evidence": "docs/gross-net-fa3-coverage-matrix_PL.md"
+    },
     {
       "id": "RENDER-DOC-FA3-PAYMENT-01",
       "title": "Kompleksowa prezentacja płatności FA(3) w render-doc",
@@ -177,6 +191,14 @@
       "status": "PASS",
       "summary": "CP04 COMPLETE: końcowa kwalifikacja złożonych płatności FA(3) (407 PASS, 1 SKIP, Ruff PASS; Validation Lab 150 renderowań: 102 PASS, 48 UNSUPPORTED_EXPECTED, 0 FAIL, +42 COVERAGE_INCREASED dev vs pinned, 0 regresji; Playwright Chromium+WebKit+A4 42/42 0 overflow, 0 syntetycznych QR; GUI Porównanie PASS, SHA-256 17/17 zgodne). Bez publikacji pakietu; KB-Central PENDING.",
       "evidence": "docs/payment-fa3-coverage-matrix_PL.md"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-GROSS-NET-01",
+      "status": "PARTIAL",
+      "summary": "CP01: rozszerzono model i parser FaWiersz o P_9B (unit_gross) i P_11A (gross) niezależnie od P_9A (unit_net) i P_11 (net) z zachowaniem P_10, P_11Vat, skali Decimal i jawnych zer; utworzono macierz pokrycia i testy test_gross_net_parser.py; pytest 420 PASS, 1 SKIP, Ruff PASS.",
+      "evidence": "docs/gross-net-fa3-coverage-matrix_PL.md"
     }
   ]
 }
