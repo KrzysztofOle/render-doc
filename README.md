@@ -31,8 +31,19 @@ w szczególności EUR i USD) oraz wiele pozycji ze stawkami VAT 23%, 8%, 5%,
 0% i `zw` (sprzedaż zwolniona). Warianty 0% są rozróżniane jako `0 KR` (sprzedaż
 krajowa), `0 WDT` (wewnątrzwspólnotowa dostawa towarów) i `0 EX` (eksport); inne
 oznaczenia są odrzucane. Wyświetla numer
-`P_2`, datę wystawienia `P_1`, nazwę i NIP stron z `Podmiot1` i `Podmiot2`,
-przy czym w `Podmiot2` wymagane są `JST=2` i `GV=2` (faktura nie dotyczy
+`P_2`, datę wystawienia `P_1`, nazwę oraz identyfikatory podatkowe stron z `Podmiot1`
+i `Podmiot2`:
+- `Podmiot1`: `NIP` oraz opcjonalny `PrefiksPodatnika` (kody UE `TKodyKrajowUE`,
+  prezentowany jako „Prefiks VAT UE: …” wyłącznie gdy występuje w źródle, bez
+  dopisywania go do `NIP`);
+- `Podmiot2`: polski `NIP`, unijny identyfikator VAT UE (`KodUE` + `NrVatUE`,
+  prezentowany jako „VAT UE: {KodUE} {NrVatUE}”), zagraniczny identyfikator
+  podatkowy (`NrID` z opcjonalnym `KodKraju`, prezentowany jako „ID podatkowe
+  ({KodKraju}): {NrID}” lub „ID podatkowe: {NrID}” bez zgadywania kraju) albo
+  znacznik braku identyfikatora (`BrakID=1`, prezentowany jako „Brak identyfikatora
+  podatkowego”), przy czym `Nazwa` jest opcjonalna zgodnie z FA(3) XSD;
+wszystkie identyfikatory źródłowe są zachowywane bez nieuzasadnionej normalizacji.
+W `Podmiot2` wymagane są `JST=2` i `GV=2` (faktura nie dotyczy
 jednostki podrzędnej JST ani członka grupy VAT); `1` i inne wartości są
 odrzucane, podobnie jak każdy element `Podmiot3`,
 opcjonalne pojedyncze linie adresu, opis pozycji `P_7`, ilość `P_8B`, jednostkę
@@ -91,7 +102,8 @@ rachunkiem. `Skonto`, `LinkDoPlatnosci` i `IPKSeF` pozostają poza zakresem i s�
 odrzucane (`UnsupportedDocumentError`). Macierz pokrycia:
 [macierz pokrycia płatności FA(3)](docs/payment-fa3-coverage-matrix_PL.md).
 Odrzuca niepoprawne kody walut, nieobsługiwane stawki i warianty 0%, rodzaje faktury,
-procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), `BrakID`, dodatkowe pola i warianty, które
+procedurę OSS (`P_13_5`/`P_14_5`/`P_12_XII`), nieprawidłowe kombinacje identyfikatorów
+nabywcy, dodatkowe pola i warianty, które
 mogłyby zmienić znaczenie prezentacji. Nie obsługuje faktur korygujących,
 zaliczkowych, uproszczonych, marży, akcyzy (`KwotaAkcyzy`), ryczałtu taksówek (`P_14_4W`)
 ani kategorii VAT poza wskazanymi powyżej. Pola dodane w 0.5.0 opisuje

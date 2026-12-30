@@ -632,32 +632,149 @@ def _contacts(party: etree._Element) -> list[list[tuple[str, str]]]:
     return contacts
 
 
+# Official EU VAT country codes from FA(3) v1-0E TKodyKrajowUE.
+_EU_COUNTRY_CODES = frozenset(
+    {
+        "AT",
+        "BE",
+        "BG",
+        "CY",
+        "CZ",
+        "DK",
+        "EE",
+        "FI",
+        "FR",
+        "DE",
+        "EL",
+        "HR",
+        "HU",
+        "IE",
+        "IT",
+        "LV",
+        "LT",
+        "LU",
+        "MT",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "SK",
+        "SI",
+        "ES",
+        "SE",
+        "XI",
+    }
+)
+
+
+def _eu_country_code(parent: etree._Element, name: str) -> str:
+    value = _leaf(parent, name)
+    if value not in _EU_COUNTRY_CODES:
+        raise UnsupportedDocumentError(
+            f"Nieobsługiwany kod kraju UE w polu {name}: {value}."
+        )
+    return value
+
+
+def _country_code(parent: etree._Element, name: str) -> str:
+    value = _leaf(parent, name)
+    if not re.fullmatch(r"[A-Z]{2}", value):
+        raise UnsupportedDocumentError(
+            f"Pole {name} musi zawierać dwuliterowy kod kraju ISO."
+        )
+    return value
+
+
+def _party_identity(
+    identity: etree._Element, *, buyer: bool
+) -> tuple[str, dict[str, str]]:
+    """Parse DaneIdentyfikacyjne for Podmiot1 or Podmiot2 (NIP, VAT UE, NrID, BrakID)."""
+    if not buyer:
+        _children(identity, {"NIP", "Nazwa"})
+        name = _text(identity, "Nazwa")
+        nip = _text(identity, "NIP")
+        return f"{name} (NIP: {nip})", {"kind": "nip", "name": name, "nip": nip}
+
+    _children(identity, {"NIP", "KodUE", "NrVatUE", "KodKraju", "NrID", "BrakID", "Nazwa"})
+    fields = [
+        etree.QName(child).localname
+        for child in identity
+        if isinstance(child.tag, str)
+    ]
+    if len(fields) != len(set(fields)):
+        raise UnsupportedDocumentError(
+            "Powtórzone pole w elemencie DaneIdentyfikacyjne nabywcy."
+        )
+    id_fields = [field for field in fields if field != "Nazwa"]
+    name = _optional(identity, "Nazwa")
+
+    if id_fields == ["NIP"]:
+        nip = _leaf(identity, "NIP")
+        label = f"NIP: {nip}"
+        meta = {"kind": "nip", "name": name, "nip": nip}
+    elif id_fields == ["KodUE", "NrVatUE"]:
+        eu_code = _eu_country_code(identity, "KodUE")
+        vat_eu = _leaf(identity, "NrVatUE")
+        label = f"VAT UE: {eu_code} {vat_eu}"
+        meta = {"kind": "vat_eu", "name": name, "country_code": eu_code, "vat_eu": vat_eu}
+    elif id_fields == ["KodKraju", "NrID"]:
+        country_code = _country_code(identity, "KodKraju")
+        tax_id = _leaf(identity, "NrID")
+        label = f"ID podatkowe ({country_code}): {tax_id}"
+        meta = {"kind": "other_id", "name": name, "country_code": country_code, "tax_id": tax_id}
+    elif id_fields == ["NrID"]:
+        tax_id = _leaf(identity, "NrID")
+        label = f"ID podatkowe: {tax_id}"
+        meta = {"kind": "other_id", "name": name, "country_code": "", "tax_id": tax_id}
+    elif id_fields == ["BrakID"]:
+        if _leaf(identity, "BrakID") != "1":
+            raise UnsupportedDocumentError(
+                "Obsługiwana jest wyłącznie wartość 1 w polu BrakID."
+            )
+        label = "Brak identyfikatora podatkowego"
+        meta = {"kind": "no_id", "name": name}
+    else:
+        raise UnsupportedDocumentError(
+            "Nieprawidłowa kombinacja lub kolejność identyfikatorów nabywcy w DaneIdentyfikacyjne."
+        )
+
+    display_name = f"{name} ({label})" if name else label
+    return display_name, meta
+
+
 def _party(
     root: etree._Element, name: str, *, buyer: bool = False
-) -> tuple[str, list[str], dict[str, list]]:
+) -> tuple[str, list[str], dict[str, object]]:
     party = _one(root, name)
     allowed_fields = {"DaneIdentyfikacyjne", "Adres", "AdresKoresp", "DaneKontaktowe"}
     if buyer:
         allowed_fields.update({"JST", "GV"})
+    else:
+        allowed_fields.add("PrefiksPodatnika")
     _children(party, allowed_fields)
+    tax_prefix = ""
     if buyer:
         for field in ("JST", "GV"):
             if _text(party, field) != "2":
                 raise UnsupportedDocumentError(
                     f"Obsługiwana jest wyłącznie wartość 2 w polu {field}."
                 )
+    elif _present(party, "PrefiksPodatnika"):
+        tax_prefix = _eu_country_code(party, "PrefiksPodatnika")
     identity = _one(party, "DaneIdentyfikacyjne")
-    _children(identity, {"NIP", "Nazwa"})
-    display_name = f"{_text(identity, 'Nazwa')} (NIP: {_text(identity, 'NIP')})"
+    display_name, identity_meta = _party_identity(identity, buyer=buyer)
     addresses = party.findall(_qualified(party, "Adres"))
     if len(addresses) > 1:
         raise UnsupportedDocumentError("Wiele adresów podmiotu nie jest obsługiwanych.")
     address_lines = _address_lines(addresses[0]) if addresses else []
     correspondence = _groups(party, "AdresKoresp", limit=1)
-    extra = {
+    extra: dict[str, object] = {
         "correspondence": _address_lines(correspondence[0]) if correspondence else [],
         "contacts": _contacts(party),
+        "identity": identity_meta,
     }
+    if tax_prefix:
+        extra["tax_prefix"] = tax_prefix
     return display_name, address_lines, extra
 
 
@@ -980,18 +1097,56 @@ def _format_pl_number(value: str) -> str:
     return formatted.replace(",", "\u00a0").replace(".", ",")
 
 
-def _party_html(
-    label: str, value: str, address: list[str], extra: dict[str, list]
-) -> str:
-    """Render a party identity with name and NIP on separate lines."""
+def _party_id_parts(
+    value: str, extra: dict[str, object] | None
+) -> tuple[str, str, str]:
+    """Return (name, id_label, id_value) for classic/ksef templates."""
+    identity = extra.get("identity") if isinstance(extra, dict) else None
+    if isinstance(identity, dict):
+        kind = identity.get("kind")
+        name = str(identity.get("name") or "")
+        if kind == "nip":
+            return name, "NIP", str(identity.get("nip") or "")
+        if kind == "vat_eu":
+            eu_code = str(identity.get("country_code") or "")
+            vat_eu = str(identity.get("vat_eu") or "")
+            return name, "VAT UE", f"{eu_code} {vat_eu}".strip()
+        if kind == "other_id":
+            country_code = str(identity.get("country_code") or "")
+            tax_id = str(identity.get("tax_id") or "")
+            label = f"ID podatkowe ({country_code})" if country_code else "ID podatkowe"
+            return name, label, tax_id
+        if kind == "no_id":
+            return name, "Brak identyfikatora podatkowego", ""
     name, separator, nip = value.rpartition(" (NIP: ")
     if not separator or not nip.endswith(")"):
-        name, nip = value, ""
-    nip_html = f'<p class="nip">NIP: {_e(nip[:-1])}</p>' if nip else ""
+        return value, "", ""
+    return name, "NIP", nip[:-1]
+
+
+def _party_html(
+    label: str, value: str, address: list[str], extra: dict[str, object]
+) -> str:
+    """Render a party identity with name, tax identifier, optional EU prefix and address."""
+    name, id_label, id_value = _party_id_parts(value, extra)
+    name_html = f'<p class="party-name">{_e(name)}</p>' if name else ""
+    if id_label and id_value:
+        id_class = "nip" if id_label == "NIP" else "party-id"
+        id_html = f'<p class="{id_class}">{_e(id_label)}: {_e(id_value)}</p>'
+    elif id_label:
+        id_html = f'<p class="party-id">{_e(id_label)}</p>'
+    else:
+        id_html = ""
+    tax_prefix = str(extra.get("tax_prefix") or "") if isinstance(extra, dict) else ""
+    prefix_html = (
+        f'<p class="tax-prefix">Prefiks VAT UE: {_e(tax_prefix)}</p>'
+        if tax_prefix
+        else ""
+    )
     address_html = "<br>".join(_e(line) for line in address)
     return (
-        f'<td><h2>{label}</h2><p class="party-name">{_e(name)}</p>'
-        f'{nip_html}<p class="address">{address_html}</p>'
+        f"<td><h2>{label}</h2>{name_html}"
+        f'{id_html}{prefix_html}<p class="address">{address_html}</p>'
         f'{party_extra_html(extra, "address")}</td>'
     )
 
@@ -1555,6 +1710,11 @@ def render_fa3_html(
         )
     if complex_payment:
         default_extra_css += "\n" + COMPLEX_PAYMENT_CSS
+    seller_prefix = (
+        f"<br>Prefiks VAT UE: {_e(data['seller_extra']['tax_prefix'])}"
+        if data["seller_extra"].get("tax_prefix")
+        else ""
+    )
     seller_extra = party_extra_html(data["seller_extra"])
     buyer_extra = party_extra_html(data["buyer_extra"])
     closing_html = ""
@@ -1594,7 +1754,7 @@ th {{ background: #eef2f5; }}
 <body>
 <header><h1>Faktura</h1><p><strong>Numer:</strong> {_e(data["number"])}<br><strong>Data wystawienia:</strong> {_e(data["issue_date"])}{currency_html}{delivery_date_html}</p>{split_payment_html}</header>{ksef_number_html}{payment_html}
 <div class="parties">
-<section><h2>Sprzedawca</h2><p>{_e(data["seller"])}<br>{seller_address}</p>{seller_extra}</section>
+<section><h2>Sprzedawca</h2><p>{_e(data["seller"])}{seller_prefix}<br>{seller_address}</p>{seller_extra}</section>
 <section><h2>Nabywca</h2><p>{_e(data["buyer"])}<br>{buyer_address}</p>{buyer_extra}</section>
 </div>
 <section><h2>Pozycje faktury</h2><table><thead><tr><th>Nr wiersza</th><th>Opis</th><th>Ilość i jednostka</th>{unit_net_header}{unit_gross_header}{discount_header}<th>VAT</th>{net_header}{gross_header}{vat_header}{line_date_header}{line_rate_header}</tr></thead><tbody>{line_html}</tbody></table>{discount_note}</section>

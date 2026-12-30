@@ -85,13 +85,45 @@ _DISCOUNT_CSS = """
 def _party_card(
     heading: str, identity: object, address: object, extra: dict | None
 ) -> str:
-    name, nip = _identity(identity)
+    meta = extra.get("identity") if isinstance(extra, dict) else None
+    if isinstance(meta, dict) and meta.get("kind") in {"nip", "vat_eu", "other_id", "no_id"}:
+        kind = meta["kind"]
+        name = str(meta.get("name") or "")
+        if kind == "nip":
+            id_html = f'<p class="party-nip"><strong>NIP:</strong> {_e(meta.get("nip") or "")}</p>'
+        elif kind == "vat_eu":
+            eu_code = str(meta.get("country_code") or "")
+            vat_eu = str(meta.get("vat_eu") or "")
+            id_html = (
+                f'<p class="party-id"><strong>VAT UE:</strong> '
+                f'{_e(f"{eu_code} {vat_eu}".strip())}</p>'
+            )
+        elif kind == "other_id":
+            country_code = str(meta.get("country_code") or "")
+            tax_id = str(meta.get("tax_id") or "")
+            label = f"ID podatkowe ({country_code})" if country_code else "ID podatkowe"
+            id_html = (
+                f'<p class="party-id"><strong>{_e(label)}:</strong> {_e(tax_id)}</p>'
+            )
+        else:
+            id_html = '<p class="party-id">Brak identyfikatora podatkowego</p>'
+    else:
+        name, nip = _identity(identity)
+        id_html = f'<p class="party-nip"><strong>NIP:</strong> {_e(nip)}</p>' if nip else ""
+    tax_prefix = str(extra.get("tax_prefix") or "") if isinstance(extra, dict) else ""
+    prefix_html = (
+        f'<p class="party-tax-prefix"><strong>Prefiks VAT UE:</strong> {_e(tax_prefix)}</p>'
+        if tax_prefix
+        else ""
+    )
+    name_html = f'<p class="party-name">{_e(name)}</p>' if name else ""
     lines = "".join(f'<p class="party-address">{_e(line)}</p>' for line in address)
     return (
         '<div class="party-card">'
         f"<h2>{_e(heading)}</h2>"
-        f'<p class="party-name">{_e(name)}</p>'
-        + (f'<p class="party-nip"><strong>NIP:</strong> {_e(nip)}</p>' if nip else "")
+        f"{name_html}"
+        + id_html
+        + prefix_html
         + lines
         + (party_extra_html(extra, "party-contact") if extra else "")
         + "</div>"

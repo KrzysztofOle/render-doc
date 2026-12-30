@@ -6,6 +6,20 @@
   "next": null,
   "tasks": [
     {
+      "id": "RENDER-DOC-FA3-FOREIGN-PARTIES-01",
+      "title": "Obsługa identyfikatorów kontrahentów UE i pozaunijnych (PrefiksPodatnika, KodUE/NrVatUE, KodKraju/NrID, BrakID)",
+      "status": "PASS",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline",
+      "step": "COMPLETE: obsługa Podmiot1/PrefiksPodatnika oraz Podmiot2 DaneIdentyfikacyjne (KodUE+NrVatUE, KodKraju+NrID, BrakID=1, opcjonalna Nazwa) we wszystkich 3 szablonach default/classic/ksef z zachowaniem wartości źródłowych i kompatybilności polskich NIP/QR; testy test_foreign_parties.py (468 PASS, 1 SKIP, Ruff PASS na zmienionych plikach); pełna kwalifikacja Validation Lab MCP RENDERER-REGRESS-20261230-172845-F63570 (74 dok., 444 próby): dev 58/74 (78,38%) dla każdego szablonu (174/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 FAIL, 291/291 kontroli semantycznych PASS, 6 FIXED_ERROR, 0 regresji vs RENDERER-REGRESS-20261230-164340-D860DA); pinned 0.5.0 bez zmian (39/74 = 52,70%). Bez publikacji pakietu.",
+      "depends": [
+        "RENDER-DOC-FA3-GROSS-NET-01"
+      ],
+      "issue": "Poza zakresem: korekty KOR, zaliczki ZAL/ROZ, historyczne/specjalne stawki VAT, OSS, KwotaAkcyzy. KB-Central PENDING.",
+      "proposal": false,
+      "evidence": "tests/test_foreign_parties.py"
+    },
+    {
       "id": "RENDER-DOC-FA3-GROSS-NET-01",
       "title": "Obsługa cen i wartości netto oraz brutto (P_9A/P_9B, P_11/P_11A) w render-doc",
       "status": "PASS",
@@ -215,6 +229,14 @@
       "status": "PASS",
       "summary": "CP04 COMPLETE: końcowa kwalifikacja cen i wartości netto/brutto FA(3) (441 PASS, 1 SKIP, Ruff PASS; Validation Lab 204 renderowania: 141 PASS, 63 UNSUPPORTED_EXPECTED, 0 FAIL, +51 COVERAGE_INCREASED dev vs pinned, +9 nowych dla FA3-CALC-001/002/003, 0 regresji; Playwright Chromium+WebKit+A4 54/54 0 overflow, 0 syntetycznych QR; GUI Porównanie PASS, SHA-256 17/17 zgodne). Bez publikacji pakietu; KB-Central PENDING.",
       "evidence": "docs/gross-net-fa3-coverage-matrix_PL.md"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-FOREIGN-PARTIES-01",
+      "status": "PASS",
+      "summary": "COMPLETE: dodano Podmiot1/PrefiksPodatnika oraz Podmiot2 KodUE/NrVatUE, KodKraju/NrID, BrakID=1 i opcjonalną Nazwę w szablonach default/classic/ksef bez zmiany publicznego API i bez modyfikacji wartości źródłowych. pytest 468 PASS, 1 SKIP; Ruff PASS na zmienionych plikach (6 wcześniejszych E402 w niezmienianych plikach testowych). Kwalifikacja MCP RENDERER-REGRESS-20261230-172845-F63570: dev 58/74 (78,38%) per szablon, 174/222 PASS, 0 UNSUPPORTED_UNEXPECTED, 0 błędów semantycznych, 6 FIXED_ERROR, 0 regresji vs RENDERER-REGRESS-20261230-164340-D860DA; pinned 0.5.0 bez zmian (39/74 = 52,70%).",
+      "evidence": "tests/test_foreign_parties.py"
     }
   ]
 }
