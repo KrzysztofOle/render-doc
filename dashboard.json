@@ -3,8 +3,22 @@
   "project": "render-doc",
   "updated": "2026-12-30",
   "source": "README.md",
-  "next": null,
+  "next": "RENDER-DOC-RELEASE-06-01",
   "tasks": [
+    {
+      "id": "RENDER-DOC-RELEASE-06-02",
+      "title": "Dokumentacja kwalifikacji wheel render-doc 0.6.0 i gotowość do decyzji o wydaniu",
+      "status": "PASS",
+      "host": "Mac (KSeF_Mac)",
+      "environment": "Offline / dokumentacja (bez tagu, Release i PyPI)",
+      "step": "Udokumentowano izolowaną kwalifikację wheel render_doc-0.6.0-py3-none-any.whl (SHA-256 a1584643d88f445b8177aaa0fdbb09f2e5cb08a1876a938eadac0de0164db4ac, czyste venv, kampania RENDERER-REGRESS-20261230-223438-2F1E13 przez CLI --sync w izolowanym KSEF_VALIDATION_LAB_DATA_DIR): wheel 0.6.0 74/74 per szablon (222/222 PASS, 0 regresji, 0 FAIL, 0 UNSUPPORTED_UNEXPECTED); 339/339 semantyki PASS łącznie z pinned 0.5.0 (117/222 PASS, 6 wcześniejszych UNSUPPORTED_UNEXPECTED). Rozdzielono przygotowanie pakietu, kwalifikację dev, kwalifikację wheel i formalne wydanie. Bez tagu, GitHub Release, publikacji PyPI i zmiany pinned 0.5.0.",
+      "depends": [
+        "RENDER-DOC-RELEASE-06-01"
+      ],
+      "issue": "Formalne wydanie (tag v0.6.0, GitHub Release, PyPI) i ewentualna aktualizacja pinned 0.5.0 oczekują na decyzję właściciela. KB-Central PENDING.",
+      "proposal": false,
+      "evidence": "docs/release-0.6.0_PL.md"
+    },
     {
       "id": "RENDER-DOC-RELEASE-06-01",
       "title": "Przygotowanie wydania render-doc 0.6.0 (bez tagu, Release i zmiany pinned)",
@@ -368,6 +382,14 @@
       "task": "RENDER-DOC-RELEASE-06-01",
       "status": "PARTIAL",
       "summary": "PARTIAL: przygotowano wersję 0.6.0 (bez zmiany publicznego API, tagu, Release i PyPI); naprawiono 28 błędów domyślnego Ruff 0.17.8 w tests/ (All checks passed!); pytest 606 PASS, 1 SKIP; build wheel (SHA-256 a1584643...) i sdist (SHA-256 d152320b...) oraz instalacja w czystym venv + render FA(3) PASS. Równoległy przebieg 3 trybów dev/pinned/candidate w Validation Lab BLOCKED przez 2-trybową architekturę (dev, pinned); pinned 0.5.0 bez zmian.",
+      "evidence": "docs/release-0.6.0_PL.md"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-RELEASE-06-02",
+      "status": "PASS",
+      "summary": "PASS (etap kwalifikacji wheel i dokumentacji, bez publikacji): wheel render_doc-0.6.0-py3-none-any.whl (SHA-256 a1584643d88f445b8177aaa0fdbb09f2e5cb08a1876a938eadac0de0164db4ac) zakwalifikowany jako QUALIFIED w izolowanym venv i KSEF_VALIDATION_LAB_DATA_DIR (CLI --sync + adapter, żywy MCP 8794 nietknięty). Kampania RENDERER-REGRESS-20261230-223438-2F1E13 (baseline 205558-51B302, 444 prób): wheel 0.6.0 74/74 default/classic/ksef (222/222 PASS, 0 regresji, 0 FAIL, 0 UNSUPPORTED_UNEXPECTED); 339/339 semantyki PASS łącznie z pinned 0.5.0 (117/222 PASS, 6 wcześniejszych UNSUPPORTED_UNEXPECTED). Bez tagu, GitHub Release, PyPI i zmiany pinned 0.5.0. KB-Central PENDING.",
       "evidence": "docs/release-0.6.0_PL.md"
     }
   ]

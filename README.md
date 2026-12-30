@@ -16,7 +16,9 @@ ceny i wartości brutto (`P_9B`/`P_11A`), identyfikatory kontrahentów UE/pozaun
 faktury korygujące (`KOR`), zaliczkowe i rozliczeniowe (`ZAL`/`ROZ` z fail-closed dla
 12 nieparsowanych pól `ZamowienieWiersz`), stawki historyczne i specjalne (`22`/`7`/`4`/`3`,
 `oo`, `np I`, `np II`, `P_18=1`), procedury OSS i marży oraz akcyzę (`KwotaAkcyzy`,
-`ZwrotAkcyzy=1`). Publiczne API bez zmian. [Opis wydania 0.6.0](docs/release-0.6.0_PL.md).
+`ZwrotAkcyzy=1`). Publiczne API bez zmian. Pakiet wheel `0.6.0` (SHA-256 `a1584643…`)
+przeszedł izolowaną kwalifikację (`222/222 PASS`, `0` regresji; bez tagu, GitHub Release
+i publikacji PyPI). [Opis wydania 0.6.0](docs/release-0.6.0_PL.md).
 
 ## Kandydat 0.5.0
 
