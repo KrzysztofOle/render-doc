@@ -3,21 +3,21 @@
   "project": "render-doc",
   "updated": "2026-12-30",
   "source": "README.md",
-  "next": "RENDER-DOC-FA3-GROSS-NET-01",
+  "next": null,
   "tasks": [
     {
       "id": "RENDER-DOC-FA3-GROSS-NET-01",
       "title": "Obsługa cen i wartości netto oraz brutto (P_9A/P_9B, P_11/P_11A) w render-doc",
-      "status": "PARTIAL",
+      "status": "PASS",
       "host": "Mac (KSeF_Mac)",
       "environment": "Offline",
-      "step": "CP01-CP02 COMPLETE: model/parser FaWiersz rozszerzony o P_9B i P_11A + macierz pokrycia (CP01, 708feb9); szablony default, classic i ksef rozszerzone o dynamiczne kolumny Cena netto/Cena brutto i Wartość netto/Wartość brutto (bez pustych kolumn dla faktur netto, z odróżnieniem braku '—' od jawnego zera) + niezależne testy XML-HTML i 9 testów mutacyjnych + README (CP02, 441 PASS, 1 SKIP, Ruff PASS). Następny krok: CP03 (kwalifikacja w Validation Lab).",
+      "step": "CP01-CP04 COMPLETE: model/parser FaWiersz rozszerzony o P_9B i P_11A + macierz pokrycia (CP01, 708feb9); szablony default/classic/ksef z dynamicznymi kolumnami Cena netto/brutto i Wartość netto/brutto + 9 testów mutacyjnych XML-HTML + README (CP02, 8adc0f8; 441 PASS, 1 SKIP, Ruff PASS); kwalifikacja Validation Lab dev vs pinned (CP03-CP04, 34 dok. x 3 szablony x 2 tryby = 204 renderowania): 141 PASS (96 dev, 45 pinned), 63 UNSUPPORTED_EXPECTED (6 dev OSS+akcyza, 57 pinned), 0 FAIL, +51 COVERAGE_INCREASED dev vs pinned (+9 nowych na FA3-CALC-001/002/003), 0 regresji; Playwright Chromium+WebKit+A4 54/54 0 overflow, 0 syntetycznych QR; GUI Porównanie PASS, SHA-256 17/17 zgodne. Bez publikacji pakietu ani zmiany pinned 0.5.0.",
       "depends": [
         "RENDER-DOC-FA3-PAYMENT-01"
       ],
-      "issue": "W trakcie realizacji: CP03-CP04 pending.",
+      "issue": "Poza zakresem: KwotaAkcyzy (FA3-CALC-008), Skonto, LinkDoPlatnosci, IPKSeF, OSS, korekty, zaliczki, marża. KB-Central PENDING.",
       "proposal": false,
-      "evidence": "tests/test_gross_net_templates.py"
+      "evidence": "docs/gross-net-fa3-coverage-matrix_PL.md"
     },
     {
       "id": "RENDER-DOC-FA3-PAYMENT-01",
@@ -207,6 +207,14 @@
       "status": "PARTIAL",
       "summary": "CP02: rozszerzono szablony default, classic i ksef o dynamiczne kolumny Cena netto/brutto i Wartość netto/brutto, rozszerzono niezależne testy XML-HTML i 9 testów mutacyjnych (test_source_html_consistency.py, test_gross_net_templates.py), zaktualizowano README; pytest 441 PASS, 1 SKIP, Ruff PASS.",
       "evidence": "tests/test_gross_net_templates.py"
+    },
+    {
+      "date": "2026-12-30",
+      "agent": "Antigravity",
+      "task": "RENDER-DOC-FA3-GROSS-NET-01",
+      "status": "PASS",
+      "summary": "CP04 COMPLETE: końcowa kwalifikacja cen i wartości netto/brutto FA(3) (441 PASS, 1 SKIP, Ruff PASS; Validation Lab 204 renderowania: 141 PASS, 63 UNSUPPORTED_EXPECTED, 0 FAIL, +51 COVERAGE_INCREASED dev vs pinned, +9 nowych dla FA3-CALC-001/002/003, 0 regresji; Playwright Chromium+WebKit+A4 54/54 0 overflow, 0 syntetycznych QR; GUI Porównanie PASS, SHA-256 17/17 zgodne). Bez publikacji pakietu; KB-Central PENDING.",
+      "evidence": "docs/gross-net-fa3-coverage-matrix_PL.md"
     }
   ]
 }
