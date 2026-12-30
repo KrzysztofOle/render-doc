@@ -28,6 +28,8 @@ from render_doc.fragments import (
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
+    MARGIN_SUMMARY_NOTE,
+    OSS_PROCEDURE_LABEL,
     REVERSE_CHARGE_LABEL,
     SETTLEMENT_LINES_NOTE,
     SPLIT_PAYMENT_LABEL,
@@ -394,6 +396,9 @@ def render_ksef_template(
     )
     has_split_payment = bool(data.get("split_payment"))
     has_reverse_charge = bool(data.get("reverse_charge"))
+    has_oss = bool(data.get("oss_procedure"))
+    margin_procedure = str(data["margin_procedure"]) if data.get("margin_procedure") else ""
+    has_margin_summary = any(item.get("kind") == "margin" for item in summary)
     details = (
         '<section class="section"><h2 class="section-title">Szczegóły faktury</h2>'
         '<div class="details">'
@@ -419,8 +424,18 @@ def render_ksef_template(
                 if has_reverse_charge
                 else ""
             )
+            + (
+                f'<span class="detail-value oss-procedure">{OSS_PROCEDURE_LABEL}</span>'
+                if has_oss
+                else ""
+            )
+            + (
+                f'<span class="detail-value margin-procedure">{_e(margin_procedure)}</span>'
+                if margin_procedure
+                else ""
+            )
             + "</div>"
-            if has_split_payment or has_reverse_charge
+            if has_split_payment or has_reverse_charge or has_oss or margin_procedure
             else ""
         )
         + "</div></section>"
@@ -659,6 +674,7 @@ def render_ksef_template(
         if has_vat_pln
         else ""
     )
+    margin_note = f" {MARGIN_SUMMARY_NOTE}" if has_margin_summary else ""
     tax = (
         '<section class="section"><h2 class="section-title">Podsumowanie stawek VAT</h2>'
         f'<div class="table-wrap"><table class="{vat_table_class}">'
@@ -668,7 +684,7 @@ def render_ksef_template(
         f"<tbody>{vat_rows}</tbody></table></div>"
         '<p class="footnote" style="font-size:9px">'
         "* Brutto według stawki obliczono informacyjnie z wartości netto i VAT z XML; "
-        f"dla stawek 0%, zw, nie podlega i odwrotne obciążenie jest równe netto. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}"
+        f"dla stawek 0%, zw, nie podlega, odwrotne obciążenie i procedury marży jest równe wartości z XML. Suma do zapłaty pochodzi bezpośrednio z P_15.{vat_pln_note}{margin_note}"
         "</p>"
         '<div class="amount-due"><span>Kwota należności ogółem:</span>'
         f"<strong>{_e(_pl_decimal(str(data['gross'])))} {currency}</strong></div>"

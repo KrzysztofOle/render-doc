@@ -277,13 +277,13 @@ def test_parse_contractual_exchange_rate_in_warunki_transakcji() -> None:
                 "<KursWaluty>4,25</KursWaluty></FaWiersz>"
             )
         },
-        # OSS remains unsupported
+        # Invalid KursWaluty format on OSS invoice
         {
             "totals": "<P_13_5>100.00</P_13_5><P_14_5>19.00</P_14_5><P_15>119.00</P_15>",
             "rows": (
                 "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>OSS</P_7>"
                 "<P_8A>szt.</P_8A><P_8B>1</P_8B><P_9A>100.00</P_9A><P_11>100.00</P_11>"
-                "<P_12_XII>19</P_12_XII><KursWaluty>4.30</KursWaluty></FaWiersz>"
+                "<P_12_XII>19</P_12_XII><KursWaluty>4,30</KursWaluty></FaWiersz>"
             ),
             "buyer_id": "<BrakID>1</BrakID><Nazwa>Klient UE</Nazwa>",
         },

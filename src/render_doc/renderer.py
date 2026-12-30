@@ -38,6 +38,9 @@ from render_doc.fragments import (
     DISCOUNT_NOTE,
     DISCOUNT_NOTE_GROSS,
     FOOTER_TITLE,
+    MARGIN_PROCEDURE_LABELS,
+    MARGIN_SUMMARY_NOTE,
+    OSS_PROCEDURE_LABEL,
     REVERSE_CHARGE_LABEL,
     SETTLEMENT_LINES_NOTE,
     SPLIT_PAYMENT_LABEL,
@@ -189,12 +192,12 @@ _EXEMPTION_BASES = {
 
 def _validate_annotations(
     invoice: etree._Element,
-) -> tuple[dict[str, str] | None, bool, bool]:
+) -> tuple[dict[str, str] | None, bool, bool, str | None]:
     annotations = invoice.findall(_qualified(invoice, "Adnotacje"))
     if len(annotations) > 1:
         raise UnsupportedDocumentError("Pole Adnotacje występuje wielokrotnie.")
     if not annotations:
-        return None, False, False
+        return None, False, False, None
     node = annotations[0]
     _children(
         node,
@@ -226,19 +229,38 @@ def _validate_annotations(
             "Obsługiwana jest wyłącznie wartość 1 lub 2 w polu P_18A."
         )
     split_payment = split_payment_value == "1"
-    for group, marker in (("NoweSrodkiTransportu", "P_22N"), ("PMarzy", "P_PMarzyN")):
-        child = _one(node, group)
-        _children(child, {marker})
-        if _text(child, marker) != "1":
-            raise UnsupportedDocumentError(
-                f"Obsługiwany jest wyłącznie znacznik braku {marker}=1."
-            )
+    nst = _one(node, "NoweSrodkiTransportu")
+    _children(nst, {"P_22N"})
+    if _text(nst, "P_22N") != "1":
+        raise UnsupportedDocumentError(
+            "Obsługiwany jest wyłącznie znacznik braku P_22N=1."
+        )
+    margin_node = _one(node, "PMarzy")
+    _children(margin_node, {"P_PMarzy", "P_PMarzyN", *MARGIN_PROCEDURE_LABELS})
+    margin_fields = [child for child in margin_node if isinstance(child.tag, str)]
+    margin_names = [etree.QName(child).localname for child in margin_fields]
+    margin_procedure: str | None = None
+    if margin_names == ["P_PMarzyN"] and _text(margin_node, "P_PMarzyN") == "1":
+        margin_procedure = None
+    elif (
+        len(margin_names) == 2
+        and margin_names[0] == "P_PMarzy"
+        and margin_names[1] in MARGIN_PROCEDURE_LABELS
+        and _text(margin_node, "P_PMarzy") == "1"
+        and _text(margin_node, margin_names[1]) == "1"
+    ):
+        margin_procedure = MARGIN_PROCEDURE_LABELS[margin_names[1]]
+    else:
+        raise UnsupportedDocumentError(
+            "Obsługiwane jest wyłącznie P_PMarzyN=1 albo P_PMarzy=1 z jednym z pól "
+            "P_PMarzy_2, P_PMarzy_3_1, P_PMarzy_3_2, P_PMarzy_3_3."
+        )
     exemption = _one(node, "Zwolnienie")
     _children(exemption, {"P_19", "P_19N", *_EXEMPTION_BASES})
     fields = [child for child in exemption if isinstance(child.tag, str)]
     names = [etree.QName(child).localname for child in fields]
     if names == ["P_19N"] and _text(exemption, "P_19N") == "1":
-        return None, split_payment, reverse_charge
+        return None, split_payment, reverse_charge, margin_procedure
     if (
         len(names) != 2
         or names[0] != "P_19"
@@ -250,7 +272,12 @@ def _validate_annotations(
     basis = fields[1].text or ""
     if not basis.strip():
         raise UnsupportedDocumentError(f"Pole {names[1]} jest puste.")
-    return {"key": _EXEMPTION_BASES[names[1]], "value": basis}, split_payment, reverse_charge
+    return (
+        {"key": _EXEMPTION_BASES[names[1]], "value": basis},
+        split_payment,
+        reverse_charge,
+        margin_procedure,
+    )
 
 
 def _additional_descriptions(
@@ -1145,6 +1172,9 @@ def _parse_invoice(
         "P_6",
         "P_2",
         *(field for rate in _VAT_RATES.values() for field in rate[1:] if field),
+        "P_13_5",
+        "P_14_5",
+        "P_13_11",
         "P_15",
         "FaWiersz",
         "RodzajFaktury",
@@ -1208,9 +1238,14 @@ def _parse_invoice(
                 f"Nieobsługiwane pola dla faktury {invoice_type}: " + ", ".join(present_adv) + "."
             )
     currency = _currency_code(invoice, "KodWaluty")
+    exemption, split_payment, reverse_charge, margin_procedure = _validate_annotations(
+        invoice
+    )
 
     rows: list[dict[str, object]] = []
     observed_rates: set[str] = set()
+    has_oss_lines = False
+    has_margin_lines = False
     exchange_rates: list[dict[str, str]] = []
     for row in invoice.findall(_qualified(invoice, "FaWiersz")):
         _children(
@@ -1231,6 +1266,7 @@ def _parse_invoice(
                 "P_11A",
                 "P_11Vat",
                 "P_12",
+                "P_12_XII",
                 "P_12_Zal_15",
                 "KursWaluty",
                 "StanPrzed",
@@ -1247,12 +1283,37 @@ def _parse_invoice(
                     "Obsługiwana jest wyłącznie wartość 1 w polu StanPrzed."
                 )
             before_correction = True
-        source_rate = _text(row, "P_12")
-        if source_rate not in _VAT_RATES:
+        has_p12 = _present(row, "P_12")
+        has_p12_xii = _present(row, "P_12_XII")
+        if has_p12 and has_p12_xii:
             raise UnsupportedDocumentError(
-                f"Nieobsługiwana stawka VAT w polu P_12: {source_rate}."
+                "Pozycja faktury nie może zawierać jednocześnie P_12 i P_12_XII."
             )
-        observed_rates.add(source_rate)
+        source_rate: str | None = None
+        if has_p12:
+            source_rate = _text(row, "P_12")
+            if source_rate not in _VAT_RATES:
+                raise UnsupportedDocumentError(
+                    f"Nieobsługiwana stawka VAT w polu P_12: {source_rate}."
+                )
+            observed_rates.add(source_rate)
+            tax_rate_label = _VAT_RATES[source_rate][0]
+        elif has_p12_xii:
+            oss_rate = _decimal(row, "P_12_XII")
+            oss_rate_dec = Decimal(oss_rate)
+            if oss_rate_dec < 0 or oss_rate_dec > 100:
+                raise UnsupportedDocumentError(
+                    f"Nieprawidłowa stawka OSS w polu P_12_XII: {oss_rate}."
+                )
+            has_oss_lines = True
+            tax_rate_label = f"{oss_rate}% (OSS)"
+        elif margin_procedure is not None:
+            has_margin_lines = True
+            tax_rate_label = "marża"
+        else:
+            raise UnsupportedDocumentError(
+                "Pozycja faktury wymaga pola P_12 lub P_12_XII."
+            )
         annex_15 = False
         if _present(row, "P_12_Zal_15"):
             if _leaf(row, "P_12_Zal_15") != "1":
@@ -1262,7 +1323,7 @@ def _parse_invoice(
             annex_15 = True
         line_vat = ""
         if row.findall(_qualified(row, "P_11Vat")):
-            if source_rate not in _TAXABLE_PERCENT_RATES:
+            if source_rate is None or source_rate not in _TAXABLE_PERCENT_RATES:
                 raise UnsupportedDocumentError(
                     "P_11Vat jest obsługiwane tylko dla stawek procentowych 23%, 22%, 8%, 7%, 5%, 4% i 3%."
                 )
@@ -1306,7 +1367,12 @@ def _parse_invoice(
                 "net": net,
                 "gross": gross,
                 "line_vat": line_vat,
-                "tax_rate": _VAT_RATES[source_rate][0],
+                "tax_rate": tax_rate_label,
+                "tax_kind": (
+                    "oss"
+                    if has_p12_xii
+                    else ("margin" if source_rate is None else "standard")
+                ),
                 "identifiers": [
                     (field, value)
                     for field in ("Indeks", "GTIN", "PKWiU")
@@ -1330,7 +1396,6 @@ def _parse_invoice(
     delivery_date = (
         _fa3_date(invoice, "P_6") if invoice.findall(_qualified(invoice, "P_6")) else ""
     )
-    exemption, split_payment, reverse_charge = _validate_annotations(invoice)
     additional_descriptions = _additional_descriptions(
         invoice, {str(row["number"]) for row in rows}
     )
@@ -1387,6 +1452,43 @@ def _parse_invoice(
                     else None,
                 }
             )
+    has_oss_net = _present(invoice, "P_13_5")
+    has_oss_tax = _present(invoice, "P_14_5")
+    if has_oss_tax and not has_oss_net:
+        raise UnsupportedDocumentError("Pole P_14_5 wymaga obecności P_13_5.")
+    if has_oss_lines and not has_oss_net:
+        raise UnsupportedDocumentError(
+            "Brak wymaganego pola sumarycznego P_13_5 dla procedury OSS (P_12_XII)."
+        )
+    if has_oss_net:
+        summary.append(
+            {
+                "rate": "OSS (dział XII rozdz. 6a)",
+                "net": _decimal(invoice, "P_13_5"),
+                "vat": _decimal(invoice, "P_14_5") if has_oss_tax else None,
+                "vat_pln": None,
+                "kind": "oss",
+            }
+        )
+    has_margin_sum = _present(invoice, "P_13_11")
+    if has_margin_lines and not has_margin_sum:
+        raise UnsupportedDocumentError(
+            "Brak wymaganego pola sumarycznego P_13_11 dla procedury marży."
+        )
+    if has_margin_sum and margin_procedure is None:
+        raise UnsupportedDocumentError(
+            "Pole P_13_11 wymaga aktywnej procedury marży (Adnotacje/PMarzy/P_PMarzy=1)."
+        )
+    if has_margin_sum:
+        summary.append(
+            {
+                "rate": "Procedura marży (P_13_11)",
+                "net": _decimal(invoice, "P_13_11"),
+                "vat": None,
+                "vat_pln": None,
+                "kind": "margin",
+            }
+        )
     terms, contractual_rate = _transaction_terms(invoice)
     if contractual_rate is not None:
         exchange_rates.append(
@@ -1423,6 +1525,8 @@ def _parse_invoice(
         "exchange_rates": exchange_rates,
         "split_payment": split_payment,
         "reverse_charge": reverse_charge,
+        "oss_procedure": has_oss_lines or has_oss_net,
+        "margin_procedure": margin_procedure,
         "footers": _footers(root),
     }
     return data, rows, summary, additional_descriptions
@@ -1611,6 +1715,9 @@ def _render_classic_html(
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_split_payment = bool(data.get("split_payment"))
     has_reverse_charge = bool(data.get("reverse_charge"))
+    has_oss = bool(data.get("oss_procedure"))
+    margin_procedure = str(data["margin_procedure"]) if data.get("margin_procedure") else ""
+    has_margin_summary = any(item.get("kind") == "margin" for item in summary)
     has_vat_pln = any(item.get("vat_pln") is not None for item in summary)
     unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
     unit_gross_header = "<th>Cena brutto</th>" if has_unit_gross else ""
@@ -1650,10 +1757,11 @@ def _render_classic_html(
         )
         if len(widths) >= 8:
             extra_css += f"\n{selector} {{ font-size: 10px; }}"
-    if has_split_payment or has_reverse_charge:
+    if has_split_payment or has_reverse_charge or has_oss or margin_procedure:
         extra_css += (
-            "\n.split-payment, .reverse-charge { margin: 5px 0; padding: 4px 7px; "
-            "border-left: 3px solid #444; background: #f4f4f4; font-size: 12px; }"
+            "\n.split-payment, .reverse-charge, .oss-procedure, .margin-procedure "
+            "{ margin: 5px 0; padding: 4px 7px; border-left: 3px solid #444; "
+            "background: #f4f4f4; font-size: 12px; }"
         )
     if has_annex_15:
         extra_css += (
@@ -1839,6 +1947,14 @@ def _render_classic_html(
         f'<p class="reverse-charge"><strong>{REVERSE_CHARGE_LABEL}</strong></p>'
         if has_reverse_charge
         else ""
+    ) + (
+        f'<p class="oss-procedure"><strong>{OSS_PROCEDURE_LABEL}</strong></p>'
+        if has_oss
+        else ""
+    ) + (
+        f'<p class="margin-procedure"><strong>{_e(margin_procedure)}</strong></p>'
+        if margin_procedure
+        else ""
     )
     descriptions = "".join(
         f"<tr><th>{_e(item['key'])}</th><td>{_e(item['value'])}</td></tr>"
@@ -1920,6 +2036,11 @@ def _render_classic_html(
         if rows
         else ""
     )
+    margin_summary_note = (
+        f'<p class="margin-note" style="font-size:11px">{MARGIN_SUMMARY_NOTE}</p>'
+        if has_margin_summary
+        else ""
+    )
     return f"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{doc_label} {_e(data["number"])}</title><style>
@@ -1934,7 +2055,7 @@ h1 {{ margin: 0; font-size: 20px; }} h2 {{ margin: 0 0 5px; font-size: 14px; }} 
 <table class="meta"><tr><th>Data wystawienia</th><td>{_e(data["issue_date"])}</td></tr>{currency_row}{delivery}</table>{ksef}{split_payment_html}{correction_html}{advance_html}
 <table class="parties"><tr>{parties}</tr></table>{payment_html}
 {items_section}
-<section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table></section>
+<section><h2>Podsumowanie VAT</h2><table class="vat"><thead><tr><th>Stawka</th><th class="number">{vat_net_col}</th><th class="number">{vat_tax_col}</th>{vat_pln_header}</tr></thead><tbody>{summary_html}</tbody></table>{margin_summary_note}</section>
 <p class="due"><strong>Do zapłaty: {_e(_format_pl_number(data["gross"]))} {_e(currency)}</strong></p>{settlement_html}{extra}</body></html>
 """
 
@@ -2007,6 +2128,9 @@ def render_fa3_html(
     has_annex_15 = any(row.get("annex_15") for row in rows)
     has_split_payment = bool(data.get("split_payment"))
     has_reverse_charge = bool(data.get("reverse_charge"))
+    has_oss = bool(data.get("oss_procedure"))
+    margin_procedure = str(data["margin_procedure"]) if data.get("margin_procedure") else ""
+    has_margin_summary = any(item.get("kind") == "margin" for item in summary)
     unit_net_header = "<th>Cena netto</th>" if has_unit_net else ""
     unit_gross_header = "<th>Cena brutto</th>" if has_unit_gross else ""
     net_header = "<th>Wartość netto</th>" if has_net else ""
@@ -2113,7 +2237,7 @@ def render_fa3_html(
     )
     summary_html = "\n".join(
         "<div>"
-        f"<span>Netto {_e(item['rate'] or '')}</span>"
+        f"<span>{'Wartość sprzedaży (procedura marży)' if item.get('kind') == 'margin' else 'Netto ' + _e(item['rate'] or '')}</span>"
         f"<strong>{_e(item['net'] or '')} {_e(currency)}</strong>"
         "</div>"
         + (
@@ -2159,11 +2283,20 @@ def render_fa3_html(
         f'<p class="reverse-charge"><strong>{REVERSE_CHARGE_LABEL}</strong></p>'
         if has_reverse_charge
         else ""
+    ) + (
+        f'<p class="oss-procedure"><strong>{OSS_PROCEDURE_LABEL}</strong></p>'
+        if has_oss
+        else ""
+    ) + (
+        f'<p class="margin-procedure"><strong>{_e(margin_procedure)}</strong></p>'
+        if margin_procedure
+        else ""
     )
     default_extra_css = ""
-    if has_split_payment or has_reverse_charge:
+    if has_split_payment or has_reverse_charge or has_oss or margin_procedure:
         default_extra_css += (
-            "\n.split-payment, .reverse-charge { display: inline-block; margin: .5rem .5rem 0 0; "
+            "\n.split-payment, .reverse-charge, .oss-procedure, .margin-procedure "
+            "{ display: inline-block; margin: .5rem .5rem 0 0; "
             "padding: .25rem .6rem; border: 1px solid #17324d; "
             "border-radius: .25rem; background: #eef2f5; color: #17324d; }"
         )
@@ -2326,7 +2459,7 @@ th {{ background: #eef2f5; }}
 </div>
 {items_section}
 {"<section><h2>Dodatkowe informacje</h2><dl>" + descriptions_html + "</dl></section>" if descriptions_html else ""}
-<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div></section>{settlement_html}{closing_html}
+<section class="summary" aria-label="Podsumowanie faktury"><h2>Podsumowanie</h2>{summary_html}<div><span>Kwota należności ogółem</span><strong>{_e(data["gross"])} {_e(currency)}</strong></div>{f'<p class="margin-note"><small>{MARGIN_SUMMARY_NOTE}</small></p>' if has_margin_summary else ""}</section>{settlement_html}{closing_html}
 </body>
 </html>
 """

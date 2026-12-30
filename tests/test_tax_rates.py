@@ -131,7 +131,7 @@ def test_single_historical_and_special_rates_all_templates(
     if vat_tag is None and template == "default":
         assert f"VAT {expected_label}" not in html
     if template == "ksef" and vat_tag is None:
-        assert "nie podlega i odwrotne obciążenie" in html
+        assert "nie podlega, odwrotne obciążenie i procedury marży" in html
 
 
 @pytest.mark.parametrize("template", _TEMPLATES)
@@ -243,22 +243,7 @@ def test_line_vat_rejected_for_non_percentage_special_codes(rate_code: str) -> N
         _parse_invoice(xml)
 
 
-def test_oss_margin_and_excise_remain_rejected() -> None:
-    oss_xml = _build_xml(
-        summary_xml="<P_13_5>100.00</P_13_5><P_14_5>19.00</P_14_5><P_15>119.00</P_15>",
-        rows_xml=(
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>OSS</P_7><P_8B>1</P_8B>"
-            "<P_9A>100.00</P_9A><P_11>100.00</P_11><P_12_XII>19</P_12_XII></FaWiersz>"
-        ),
-    )
-    margin_xml = _build_xml(
-        summary_xml="<P_13_11>80.00</P_13_11><P_15>80.00</P_15>",
-        rows_xml=(
-            "<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Marza</P_7><P_8B>1</P_8B>"
-            "<P_9B>80.00</P_9B><P_11A>80.00</P_11A></FaWiersz>"
-        ),
-        margin_xml="<P_PMarzy>1</P_PMarzy><P_PMarzy_3_1>1</P_PMarzy_3_1>",
-    )
+def test_excise_remains_rejected() -> None:
     excise_xml = _build_xml(
         summary_xml="<P_13_1>100.00</P_13_1><P_14_1>23.00</P_14_1><P_15>123.00</P_15>",
         rows_xml=(
@@ -267,6 +252,5 @@ def test_oss_margin_and_excise_remain_rejected() -> None:
             "<KwotaAkcyzy>10.00</KwotaAkcyzy></FaWiersz>"
         ),
     )
-    for xml in (oss_xml, margin_xml, excise_xml):
-        with pytest.raises(UnsupportedDocumentError):
-            _parse_invoice(xml)
+    with pytest.raises(UnsupportedDocumentError):
+        _parse_invoice(excise_xml)

@@ -37,6 +37,18 @@ CORRECTION_LINES_NOTE = (
 )
 SPLIT_PAYMENT_LABEL = "Mechanizm podzielonej płatności"
 REVERSE_CHARGE_LABEL = "Odwrotne obciążenie"
+OSS_PROCEDURE_LABEL = "Procedura OSS (dział XII rozdz. 6a ustawy o VAT)"
+MARGIN_PROCEDURE_LABELS: dict[str, str] = {
+    "P_PMarzy_2": "Procedura marży dla biur podróży",
+    "P_PMarzy_3_1": "Procedura marży - towary używane",
+    "P_PMarzy_3_2": "Procedura marży - dzieła sztuki",
+    "P_PMarzy_3_3": "Procedura marży - przedmioty kolekcjonerskie i antyki",
+}
+MARGIN_SUMMARY_NOTE = (
+    "Kwota w pozycji Procedura marży (P_13_11) oznacza sumę wartości sprzedaży "
+    "w procedurze marży (art. 119 i art. 120 ustawy o VAT), a nie standardową "
+    "podstawę opodatkowania netto; kwota VAT nie jest wyodrębniana."
+)
 ANNEX_15_LABEL = "Załącznik nr 15"
 
 
